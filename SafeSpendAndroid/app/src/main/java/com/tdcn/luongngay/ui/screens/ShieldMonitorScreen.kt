@@ -136,7 +136,7 @@ fun ShieldMonitorScreen(
                         color = TextDark
                     )
                     Text(
-                        text = "3 nút 1 chạm trên thông báo: [Giữ lại tiền] • [Trả hộ / Chia tiền] • [Chỉ xem số dư]",
+                        text = "2 nút 1 chạm trên thông báo: [Trả hộ / Chia tiền] • [Chỉ xem số dư]",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF166534)
                     )

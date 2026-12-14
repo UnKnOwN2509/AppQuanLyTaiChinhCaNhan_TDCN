@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,10 +40,9 @@ import com.tdcn.luongngay.data.BudgetRepository
 import com.tdcn.luongngay.notification.CognitivePauseNotifier
 import com.tdcn.luongngay.service.BankAppMonitorService
 import com.tdcn.luongngay.ui.screens.HomeDashboardScreen
-import com.tdcn.luongngay.ui.screens.MvpLabScreen
 import com.tdcn.luongngay.ui.screens.OnboardingScreen
 import com.tdcn.luongngay.ui.screens.ShieldMonitorScreen
-import com.tdcn.luongngay.ui.screens.StartupMvpScreen
+import com.tdcn.luongngay.ui.screens.VerificationLabScreen
 import com.tdcn.luongngay.ui.theme.LuongNgayTheme
 import com.tdcn.luongngay.ui.theme.TextDark
 import com.tdcn.luongngay.util.PermissionHelper
@@ -124,8 +122,7 @@ class MainActivity : ComponentActivity() {
                                         text = when (selectedTab) {
                                             0 -> "Lương Ngày • Pin Tài Chính"
                                             1 -> "Lá Chắn QR & Ngân Hàng"
-                                            2 -> "Thử Nghiệm • TDCN & TKKT"
-                                            else -> "Khởi Nghiệp • ĐMST&KN"
+                                            else -> "Kiểm Thử • EDP Verification"
                                         },
                                         fontWeight = FontWeight.Bold,
                                         color = TextDark
@@ -146,31 +143,25 @@ class MainActivity : ComponentActivity() {
                                     selected = selectedTab == 1,
                                     onClick = { selectedTab = 1 },
                                     icon = { Icon(Icons.Default.Shield, contentDescription = null) },
-                                    label = { Text("Lá chắn") }
+                                    label = { Text("Lá chắn QR") }
                                 )
                                 NavigationBarItem(
                                     selected = selectedTab == 2,
                                     onClick = { selectedTab = 2 },
                                     icon = { Icon(Icons.Default.Science, contentDescription = null) },
-                                    label = { Text("Thử nghiệm") }
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 3,
-                                    onClick = { selectedTab = 3 },
-                                    icon = { Icon(Icons.Default.Lightbulb, contentDescription = null) },
-                                    label = { Text("Khởi nghiệp") }
+                                    label = { Text("Kiểm thử") }
                                 )
                             }
                         }
                     ) { innerPadding ->
-                        val shareReportAction = {
-                            val reportText = repo.buildValidationSummaryReport()
+                        val shareVerificationLogAction = {
+                            val reportText = repo.buildVerificationLogReport()
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Báo cáo Kiểm chứng MVP - Lương Ngày")
+                                putExtra(Intent.EXTRA_SUBJECT, "Nhật ký kiểm thử (EDP Verification) - Lương Ngày")
                                 putExtra(Intent.EXTRA_TEXT, reportText)
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ báo cáo MVP"))
+                            context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ nhật ký kiểm thử"))
                         }
 
                         Box(modifier = Modifier.padding(innerPadding)) {
@@ -200,7 +191,6 @@ class MainActivity : ComponentActivity() {
                                     onClearCooldown = repo::clearCooldown,
                                     onOpenPermissionsSetup = { forceShowOnboarding = true },
                                     onPreviewHeadsUp = {
-                                        repo.recordCognitivePauseTriggered()
                                         CognitivePauseNotifier.showCognitivePause(
                                             context,
                                             "MB Bank",
@@ -209,18 +199,16 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
-                                2 -> MvpLabScreen(
+                                else -> VerificationLabScreen(
                                     uiState = uiState,
                                     onSimulateNotification = repo::processIncomingNotification,
                                     onTriggerCognitivePause = { bankName ->
-                                        repo.recordCognitivePauseTriggered()
                                         CognitivePauseNotifier.showCognitivePause(
                                             context,
                                             bankName,
                                             uiState.snapshot
                                         )
                                     },
-                                    onAvoidImpulseAction = { repo.recordImpulseAvoided() },
                                     onPauseSplitAction = { repo.markNextOrRecentAsSplitBill() },
                                     onPauseCheckOnlyAction = { repo.activateCooldown(10) },
                                     onSimulateOverspend = { pct -> repo.simulateOverspend(pct) },
@@ -230,16 +218,10 @@ class MainActivity : ComponentActivity() {
                                             CognitivePauseNotifier.showMorningSummary(context, msg)
                                         }
                                     },
-                                    onRecordStoryboardStep = repo::recordStoryboardStep,
+                                    onRecordVerificationLog = repo::recordVerificationLog,
+                                    onClearVerificationLogs = repo::clearVerificationLogs,
                                     onResetDemo = repo::resetDemoData,
-                                    onSubmitFeedback = repo::addUatFeedback,
-                                    onShareReport = shareReportAction
-                                )
-
-                                else -> StartupMvpScreen(
-                                    uiState = uiState,
-                                    onRecordFakeDoorInterest = repo::recordFakeDoorInterest,
-                                    onShareReport = shareReportAction
+                                    onShareVerificationReport = shareVerificationLogAction
                                 )
                             }
                         }

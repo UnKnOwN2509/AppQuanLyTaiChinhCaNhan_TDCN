@@ -35,29 +35,14 @@ data class TransactionRecord(
     val splitExpiresAtMillis: Long? = null
 )
 
-data class UatFeedbackEntry(
+data class VerificationLogEntry(
     val id: String,
-    val testerName: String,
-    val usefulnessScore: Int,
-    val easeOfUseScore: Int,
-    val emotionScore: Int,
-    val suggestion: String,
-    val keepDoing: String = "",
-    val stopDoing: String = "",
-    val tryNext: String = "",
-    val wouldRecommend: Boolean = true,
+    val testCaseId: String,
+    val requirementCode: String,
+    val measuredValue: String,
+    val specTarget: String,
+    val passed: Boolean,
     val timestampMillis: Long = System.currentTimeMillis()
-)
-
-data class MvpValidationMetrics(
-    val pauseTriggeredCount: Int = 0,
-    val impulseAvoidedCount: Int = 0,
-    val splitBillUsedCount: Int = 0,
-    val checkOnlyUsedCount: Int = 0,
-    val fakeDoorClicksCount: Int = 0,
-    val fakeDoorInterested: Boolean = false,
-    val fakeDoorSelectedPlan: String = "",
-    val storyboardStepsCompleted: Int = 0
 )
 
 data class MonthBudgetState(
@@ -70,7 +55,6 @@ data class MonthBudgetState(
     val todayPersonalSpentVnd: Long = 0L,
     val currentDayOfMonth: Int = 8,
     val totalDaysInMonth: Int = 30,
-    val safeStreakDays: Int = 3,
     val lastRecalibrationDeltaVnd: Long = 0L,
     val lastRecalibrationPerDayVnd: Long = 0L,
     val needsAllowanceSetupPrompt: Boolean = false,

@@ -14,7 +14,7 @@ android {
         minSdk = 28 // Android 9.0+ theo dac ta du an
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0-MVP"
+        versionName = "1.0-TDCN"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

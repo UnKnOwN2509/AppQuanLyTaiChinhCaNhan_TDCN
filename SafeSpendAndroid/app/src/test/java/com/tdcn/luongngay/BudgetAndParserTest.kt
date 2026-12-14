@@ -5,11 +5,9 @@ import com.tdcn.luongngay.domain.NotificationParser
 import com.tdcn.luongngay.domain.ParseResult
 import com.tdcn.luongngay.model.BatteryLevel
 import com.tdcn.luongngay.model.MonthBudgetState
-import com.tdcn.luongngay.model.MvpValidationMetrics
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionStatus
 import com.tdcn.luongngay.model.TransactionType
-import com.tdcn.luongngay.model.UatFeedbackEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +15,7 @@ import org.junit.Test
 class BudgetAndParserTest {
 
     @Test
-    fun testTwentyNotificationSamples_100PercentAccuracy() {
+    fun tc1_fr1_nfr1_twentyNotificationSamples_100PercentAccuracy() {
         val samples = NotificationParser.buildTwentyTestNotifications()
         assertEquals(20, samples.size)
 
@@ -40,7 +38,7 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testFinancialBatteryThresholds_SafeCautionOverLimit() {
+    fun tc2_fr2_financialBatteryThresholds_SafeCautionOverLimit() {
         val base = MonthBudgetState(
             monthlyAllowanceVnd = 4_500_000L,
             fixedRentVnd = 1_500_000L,
@@ -66,28 +64,7 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testOverspend150Percent_RolloverKeepsNextDayPositive() {
-        val state = MonthBudgetState(
-            monthlyAllowanceVnd = 4_500_000L,
-            fixedRentVnd = 1_500_000L,
-            fixedUtilitiesVnd = 300_000L,
-            fixedOtherVnd = 0L,
-            priorDaysPersonalSpentVnd = 0L,
-            todayPersonalSpentVnd = 135_000L, // 150% cua 90k
-            currentDayOfMonth = 1,
-            totalDaysInMonth = 30
-        )
-
-        val rolled = BudgetCalculator.rolloverToNewDay(state, newDayOfMonth = 2)
-        val nextSnap = BudgetCalculator.computeSnapshot(rolled)
-
-        assertEquals(45_000L, rolled.lastRecalibrationDeltaVnd)
-        assertTrue(rolled.lastRecalibrationPerDayVnd > 0L)
-        assertTrue(nextSnap.todayDailyAllowanceVnd > 0L)
-    }
-
-    @Test
-    fun testSplitBill_DoesNotReduceTodayPersonalAllowance() {
+    fun tc3_fr3_splitBill_DoesNotReduceTodayPersonalAllowance() {
         val state = MonthBudgetState(nextExpenseIsSplitBill = true)
         val expense = TransactionRecord(
             id = "tx-1",
@@ -103,7 +80,7 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testCognitivePauseMessage_GuiltFreeWhenOverspent() {
+    fun tc4_fr3_cognitivePauseMessage_GuiltFreeWhenSafeAndOverspent() {
         val overspentState = MonthBudgetState(
             monthlyAllowanceVnd = 4_500_000L,
             fixedRentVnd = 1_500_000L,
@@ -125,51 +102,38 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testSafeStreak_IncrementsOnSafeDayAndResetsOnOverspend() {
-        val base = MonthBudgetState(
+    fun tc5_fr4_overspend150Percent_RolloverKeepsNextDayPositiveAboveFloor() {
+        val state = MonthBudgetState(
             monthlyAllowanceVnd = 4_500_000L,
             fixedRentVnd = 1_500_000L,
             fixedUtilitiesVnd = 300_000L,
             fixedOtherVnd = 0L,
-            safeStreakDays = 3,
-            todayPersonalSpentVnd = 40_000L,
+            priorDaysPersonalSpentVnd = 0L,
+            todayPersonalSpentVnd = 135_000L, // 150% cua 90k
             currentDayOfMonth = 1,
             totalDaysInMonth = 30
         )
-        val afterSafeDay = BudgetCalculator.rolloverToNewDay(base, newDayOfMonth = 2)
-        assertEquals(4, afterSafeDay.safeStreakDays)
 
-        val afterOverspendDay = BudgetCalculator.rolloverToNewDay(
-            afterSafeDay.copy(todayPersonalSpentVnd = 200_000L),
-            newDayOfMonth = 3
-        )
-        assertEquals(0, afterOverspendDay.safeStreakDays)
+        val rolled = BudgetCalculator.rolloverToNewDay(state, newDayOfMonth = 2)
+        val nextSnap = BudgetCalculator.computeSnapshot(rolled)
+
+        assertEquals(45_000L, rolled.lastRecalibrationDeltaVnd)
+        assertTrue(rolled.lastRecalibrationPerDayVnd > 0L)
+        assertTrue(nextSnap.todayDailyAllowanceVnd >= BudgetCalculator.MIN_SAFE_FLOOR_VND)
     }
 
     @Test
-    fun testLearningDecision_PersevereIterateAndInsufficientData() {
-        val metrics = MvpValidationMetrics(pauseTriggeredCount = 5, impulseAvoidedCount = 2)
-
-        val (insufficientTitle, _) = BudgetCalculator.computeLearningDecision(
-            metrics,
-            listOf(UatFeedbackEntry("1", "An", 5, 5, 5, "Tốt"))
+    fun tc6_fr1_largeIncomeNotification_TriggersAllowanceSetupPrompt() {
+        val initial = MonthBudgetState(needsAllowanceSetupPrompt = false)
+        val parsed = NotificationParser.parse(
+            "com.mbmobile",
+            "MB Bank",
+            "TK 0987****12 GD: +4.500.000 VND Bo me chuyen tro cap thang moi."
         )
-        assertTrue(insufficientTitle.contains("Đang thu thập"))
-
-        val highFeedbacks = listOf(
-            UatFeedbackEntry("1", "An", 5, 5, 4, "Hay", wouldRecommend = true),
-            UatFeedbackEntry("2", "Bình", 4, 5, 5, "Dễ dùng", wouldRecommend = true),
-            UatFeedbackEntry("3", "Chi", 5, 4, 4, "Ổn", wouldRecommend = true)
-        )
-        val (persevereTitle, _) = BudgetCalculator.computeLearningDecision(metrics, highFeedbacks)
-        assertTrue(persevereTitle.contains("Persevere"))
-
-        val midFeedbacks = listOf(
-            UatFeedbackEntry("1", "An", 3, 4, 3, "Tạm", wouldRecommend = true),
-            UatFeedbackEntry("2", "Bình", 3, 3, 4, "Cần gọn hơn", wouldRecommend = false),
-            UatFeedbackEntry("3", "Chi", 4, 3, 3, "Hơi dài", wouldRecommend = true)
-        )
-        val (iterateTitle, _) = BudgetCalculator.computeLearningDecision(metrics, midFeedbacks)
-        assertTrue(iterateTitle.contains("Iterate"))
+        assertTrue(parsed is ParseResult.ValidTransaction)
+        val tx = (parsed as ParseResult.ValidTransaction).record
+        val (updated, _) = BudgetCalculator.applyTransaction(initial, tx)
+        assertTrue(updated.needsAllowanceSetupPrompt)
+        assertEquals(initial.monthlyAllowanceVnd + 4_500_000L, updated.monthlyAllowanceVnd)
     }
 }

@@ -1,38 +1,137 @@
-# Lương Ngày (SafeSpend MVP) — Ứng dụng Android Quản lý Chi tiêu Cá nhân
+# Lương Ngày (SafeSpend) — Ứng dụng Hỗ trợ Quản lý Chi tiêu theo Ngày trên Android
 
-Prototype/MVP Android được xây dựng cân bằng theo nội dung cốt lõi của cả 2 học phần bổ trợ:
+> **Học phần:** Tư duy thiết kế & Thiết kế kỹ thuật (SEEE — Đại học Bách khoa Hà Nội, HK 26.1)  
+> **Giai đoạn:** DESIGN — Quy trình thiết kế kỹ thuật (EDP Bước 1–7: *Determine needs → Test*)  
+> **Mục tiêu cốt lõi:** Chuyển hóa khoản trợ cấp đầu tháng của tân sinh viên sống tự lập tại Hà Nội thành **định mức an toàn theo từng ngày**, kết hợp **khoảng dừng nhận thức** ngay trước khi quét mã QR thanh toán và **tự động cân bằng không phán xét** khi chi vượt ngưỡng.
 
-1. **Tư duy Công nghệ & Thiết kế Kỹ thuật (Design Thinking 5 pha & EDP 9 bước)**:
-   - Bám sát POV cho **tân sinh viên năm nhất sống tự lập tại Hà Nội**, thanh toán QR không tiền mặt.
-   - Thiết kế luồng **Trust-first Onboarding** (xem trước định mức ngày theo mức trợ cấp), giao diện trực quan **Pin tài chính**, **Bảng phân cảnh nhập vai 4 cảnh (4. PROTOTYPE)**, bộ 4 bài kiểm thử chức năng EDP và **Lưới chụp phản hồi 4 ô + Đánh giá nguyên mẫu (5. TEST)**.
+---
 
-2. **Đổi mới Sáng tạo & Khởi nghiệp (Lean Startup MVP, Build–Measure–Learn, VPC & BMC)**:
-   - Triển khai **MVP Đơn tính năng** (kiểm chứng hành vi giữ tiền tại thời điểm chuẩn bị quét QR qua nút `[Giữ lại tiền]`) kết hợp **MVP Cổng giả (Fake Door — Lương Ngày Plus)** để đo mức độ quan tâm và sẵn sàng chi trả cho Mô hình kinh doanh (BMC).
-   - Theo dõi trực tiếp vòng lặp **Xây dựng – Đo lường – Học hỏi** (số lần bật khoảng dừng, lần giữ lại tiền, lượt quan tâm gói Plus, quyết định `Persevere / Iterate / Pivot`), tích hợp **VPC / BMC 9 ô / So sánh UVP** và xuất báo cáo số liệu cho báo cáo cuối kỳ.
+## 1. Mạch thiết kế xuyên suốt (DEFINE → DESIGN)
 
-## 1. Cấu trúc dự án
+1. **Từ pha DEFINE (Báo cáo giữa kỳ):** Tân sinh viên năm nhất sống tự lập nhận trợ cấp 1 lần vào đầu tháng thường gặp "ảo tưởng dư dả đầu tháng", quét mã QR không gây cảm giác xót tiền, và ngại ghi chép thủ công -> dẫn đến hụt tiền ăn vào tuần cuối tháng.
+2. **Concept đã chọn:** Ứng dụng Android xử lý **100% cục bộ (Offline-first)** gồm 4 khối chức năng liên hoàn: đọc thông báo biến động số dư -> trực quan hóa "Pin tài chính" theo ngày -> tạo khoảng dừng nhận thức trước khi quét QR -> tự động san đều khoản vượt chi lúc `00:00`.
 
-- `SafeSpendAndroid/` — Dự án Android gốc (**Kotlin + Jetpack Compose + Material 3**, `minSdk = 28` / Android 9.0+).
-  - `domain/NotificationParser.kt` — **Khối 1**: Bộ lọc nhiễu (chặn OTP, quảng cáo, tin nhắn cá nhân) & Regex trích xuất biến động số dư (`+/-` VND) từ MB Bank, Vietcombank, BIDV, Techcombank, ACB, MoMo, ZaloPay + bộ 20 mẫu kiểm thử tự động.
-  - `domain/BudgetCalculator.kt` — **Khối 1, 2, 4 & Lean Startup**: Tính định mức an toàn mỗi ngày, quy đổi `suất cơm cuối tháng` (mặc định 30.000đ/suất), ngưỡng Pin tài chính (`>50%` Xanh, `20–50%` Vàng, `<20%` Cam/Đỏ dịu), Burn-rate, chuỗi ngày an toàn, tái cân bằng không phán xét lúc `00:00` và tổng hợp quyết định vòng lặp MVP.
-  - `service/BankNotificationListenerService.kt` — Đọc thông báo biến động số dư cục bộ trên máy (Offline-first).
-  - `service/BankAppMonitorService.kt` & `notification/CognitivePauseNotifier.kt` — **Khối 3**: Theo dõi mở app ngân hàng bằng `UsageStatsManager`, đẩy **Heads-up Notification** ở mép trên màn hình (không che mã QR) kèm 3 nút `[Giữ lại tiền]`, `[Trả hộ / Chia tiền]` (treo 24h) và `[Chỉ xem số dư]` (Cooldown 10 phút).
-  - `widget/FinancialBatteryWidgetProvider.kt` — **Khối 2**: Home Screen Widget **"Pin tài chính"** cập nhật real-time (tương thích Android 9.0+).
-  - `worker/MidnightRecalibrationWorker.kt` — **Khối 4**: Chạy định kỳ lúc 00:05 sáng hôm sau để san đều khoản vượt chi (Delta) và gửi tổng kết nhẹ nhàng.
-  - `ui/screens/` — 5 màn hình chính:
-    - `OnboardingScreen.kt` (Trust-first Shield + xem nhanh định mức ngày theo mức trợ cấp),
-    - `HomeDashboardScreen.kt` (Pin tài chính, Burn-rate, mô phỏng quét QR nhanh, quản lý khoản Trả hộ 24h),
-    - `ShieldMonitorScreen.kt` (Bật/tắt lá chắn, xem trước & kích hoạt nhanh thông báo nổi, quản lý danh sách ngân hàng),
-    - `MvpLabScreen.kt` (**Tab Thử nghiệm — TDCN & TKKT**: Bảng phân cảnh 4 cảnh, 4 test kỹ thuật EDP, Lưới chụp phản hồi 4 ô),
-    - `StartupMvpScreen.kt` (**Tab Khởi nghiệp — ĐMST&KN**: Vòng lặp Xây dựng – Đo lường – Học hỏi, Cổng giả Fake Door Plus, VPC / BMC 9 ô / UVP & xuất báo cáo).
-  - `app/src/test/java/com/tdcn/luongngay/BudgetAndParserTest.kt` — JUnit unit tests cho logic tính định mức, lọc nhiễu Regex, chuỗi an toàn và vòng lặp MVP.
-- `prototype-preview.html` — Bản mô phỏng tương tác trực tiếp trên trình duyệt (đầy đủ cả 4 tab để demo nhanh khi trình chiếu).
+---
 
-## 2. Cách mở & build file `.APK` trên Android Studio
+## 2. Đặc tả yêu cầu & Bảng truy vết (`UN → FR/NFR → TC`)
 
-1. Mở **Android Studio** -> chọn **Open** -> trỏ tới thư mục `c:\App_TDCN_DMST\SafeSpendAndroid`.
-2. Chờ Gradle Sync hoàn tất.
-3. Chọn **Run ▶** để chạy trực tiếp trên điện thoại Android / Emulator, hoặc vào **Build -> Build Bundle(s) / APK(s) -> Build APK(s)** để xuất file `.apk` (`app/build/outputs/apk/debug/app-debug.apk`).
-4. Khi trình diễn trên máy ảo hoặc thiết bị chưa có giao dịch ngân hàng thật:
-   - Dùng cụm nút **Mô phỏng quét QR nhanh** ngay trên tab **Pin ngày**, hoặc
-   - Dùng **Bảng phân cảnh 4 cảnh** ở tab **Thử nghiệm** và theo dõi số liệu học hỏi + Cổng giả ở tab **Khởi nghiệp**.
+### 2.1 Yêu cầu chức năng (Functional Requirements — FR)
+| Mã | Tên khối / Yêu cầu | Mô tả Đầu vào → Xử lý → Đầu ra |
+| :--- | :--- | :--- |
+| **FR1** | **Tự động nhận diện dòng tiền & Tính định mức ngày** (Khối 1) | Lọc thông báo từ ngân hàng/ví (loại bỏ OTP, quảng cáo, tin nhắn cá nhân) bằng Regex; tách chi cố định (tiền trọ, điện, nước) và chia phần còn lại cho số ngày còn lại trong tháng để ra định mức ngày an toàn; tự bật nhắc tách chi cố định khi nhận khoản thu `>= 1.000.000đ`. |
+| **FR2** | **Trực quan hóa "Pin tài chính" & Burn-rate** (Khối 2) | Tính `%` định mức ngày còn lại theo 3 ngưỡng màu (`> 50%` Xanh, `20–50%` Vàng, `< 20%` hoặc âm Cam/Đỏ dịu), quy đổi ra số `suất cơm cuối tháng` (`30.000đ/suất`), hiển thị trên App và Home Screen Widget kèm thanh so sánh tốc độ chi tiêu (Burn-rate). |
+| **FR3** | **Khoảng dừng nhận thức trước khi quét QR** (Khối 3) | Nhận diện thời điểm người dùng mở ứng dụng ngân hàng/ví; đẩy thông báo nổi ưu tiên cao (*Heads-up Notification*) ở mép trên màn hình (không che camera QR) hiển thị số tiền an toàn + quy đổi suất cơm, kèm 2 nút: **`[Trả hộ / Chia tiền]`** (treo 24h) và **`[Chỉ xem số dư]`** (tắt nhắc 10 phút). |
+| **FR4** | **Tự cân bằng không phán xét khi vượt định mức** (Khối 4) | Khi chi vượt định mức ngày, không khóa ví hay báo đỏ trách móc; vào `00:05` ngày kế tiếp tự chia đều khoản vượt chi (`Delta`) cho các ngày còn lại, đảm bảo định mức ngày mới luôn `>= 10.000đ` và gửi tổng kết nhẹ nhàng. |
+
+### 2.2 Yêu cầu phi chức năng (Non-Functional Requirements — NFR) & Bảng truy vết
+| Nhu cầu người dùng (UN) | Yêu cầu (FR / NFR) | Chỉ tiêu đo lường trong Specification | Test Case kiểm chứng |
+| :--- | :--- | :--- | :--- |
+| **UN1:** Không muốn ghi chép tay & sợ lộ OTP/tin nhắn | **FR1**, **NFR1** (Độ chính xác lọc & Bảo mật cục bộ) | Nhận diện `10/10` giao dịch `+/-` VND hợp lệ, chặn `10/10` tin nhiễu (OTP/quảng cáo/chat), `100%` dữ liệu lưu cục bộ trên máy | `TC-1`, `TC-6` |
+| **UN2:** Biết ngay hôm nay còn tiêu được bao nhiêu trước khi mua | **FR2**, **NFR3** (Hiển thị trực quan & Tương thích) | Cập nhật đúng 3 ngưỡng Pin (`>50%`, `20–50%`, `<20%`), tương thích Android 9.0+ (`minSdk = 28`) | `TC-2` |
+| **UN3:** Được nhắc kịp thời lúc chuẩn bị quét QR, không làm phiền khi trả hộ hoặc xem số dư | **FR3**, **NFR2** (Thời gian phản hồi điểm chạm) | Thời gian kích hoạt thông báo Heads-up `< 1.500 ms`; hỗ trợ treo khoản trả hộ 24h và Cooldown 10 phút | `TC-3`, `TC-4` |
+| **UN4:** Không bị áp lực tâm lý hay từ bỏ app khi lỡ tiêu lố | **FR4**, **NFR4** (Tiêu thụ tài nguyên nền nhẹ) | Định mức ngày mới luôn `>= 10.000đ`; chu kỳ quét `UsageStatsManager` `1.500 ms` chỉ chạy khi màn hình bật (`isInteractive`) | `TC-5`, kiểm thử thực tế trên thiết bị |
+
+---
+
+## 3. Kiến trúc hệ thống — Sơ đồ khối & Tham số kỹ thuật
+
+### 3.1 Sơ đồ khối hệ thống (4 khối xử lý & Luồng tín hiệu)
+
+```mermaid
+flowchart LR
+    A["Thông báo Ngân hàng/Ví<br/>(NotificationListenerService)"] --> B["Khối 1: Bộ lọc Regex & Tính định mức<br/>(NotificationParser + BudgetCalculator)"]
+    U["Khai báo chi cố định đầu tháng<br/>(Tiền trọ, điện, nước)"] --> B
+    B --> DB[("Kho dữ liệu cục bộ<br/>SharedPreferences JSON")]
+    DB --> C["Khối 2: Pin Tài Chính & Burn-rate<br/>(HomeDashboard + AppWidgetProvider)"]
+    F["Sự kiện mở App Ngân hàng<br/>(UsageStatsManager, 1500 ms)"] --> D["Khối 3: Khoảng dừng nhận thức<br/>(BankAppMonitorService + Heads-up)"]
+    DB --> D
+    D -->|"Nút [Trả hộ / Chia tiền]"| DB
+    D -->|"Nút [Chỉ xem số dư] (Cooldown 10p)"| F
+    T["Lịch nền 00:05 hằng ngày<br/>(MidnightRecalibrationWorker)"] --> E["Khối 4: Tái cân bằng vượt chi<br/>(rolloverToNewDay)"]
+    DB --> E
+    E -->|"Cập nhật định mức mới & Tổng kết sáng"| C
+```
+
+### 3.2 Tham số kỹ thuật cốt lõi trong mã nguồn
+
+| Tham số | Giá trị mặc định | Tệp định nghĩa | Ý nghĩa đối với thiết kế |
+| :--- | :--- | :--- | :--- |
+| `SAFE_BATTERY_THRESHOLD_PCT` | `50%` | `BudgetCalculator.kt` | Trên `50%`: vùng **An toàn (Xanh)** |
+| `CAUTION_BATTERY_THRESHOLD_PCT` | `20%` | `BudgetCalculator.kt` | `20% – 50%`: **Cẩn trọng (Vàng)**; `< 20%` hoặc âm: **Vượt ngưỡng (Cam/Đỏ dịu)** |
+| `MIN_SAFE_FLOOR_VND` | `10.000đ` | `BudgetCalculator.kt` | Sàn định mức ngày tối thiểu sau tái cân bằng (tránh số 0/âm gây tâm lý bỏ app) |
+| `DEFAULT_MEAL_PRICE_VND` | `30.000đ` | `BudgetCalculator.kt` | Đơn vị quy đổi số dư thành số `suất cơm cuối tháng` (tùy chỉnh được) |
+| `LARGE_ALLOWANCE_THRESHOLD_VND` | `1.000.000đ` | `BudgetCalculator.kt` | Ngưỡng nhận diện tiền trợ cấp lớn để nhắc tách chi cố định đầu tháng |
+| `POLL_INTERVAL_MS` | `1.500 ms` | `BankAppMonitorService.kt` | Chu kỳ kiểm tra app ngân hàng mở mới (chỉ chạy khi màn hình bật) |
+| Cooldown `[Chỉ xem số dư]` | `10 phút` | `BudgetRepository.kt` | Chặn nhắc lại khi sinh viên chỉ vào app ngân hàng kiểm tra số dư |
+| Thời hạn treo `[Trả hộ / Chia tiền]` | `24 giờ` | `BudgetRepository.kt` | Tạm chưa trừ vào định mức ngày để chờ bạn bè chuyển trả lại |
+
+---
+
+## 4. Lựa chọn phương án kỹ thuật cho từng khối (EDP Bước 5)
+
+| Khối | Phương án thay thế đã so sánh | Tiêu chí lựa chọn | Phương án chọn & Lý do |
+| :--- | :--- | :--- | :--- |
+| **Khối 1: Thu thập thu/chi** | PA1: `NotificationListenerService` cục bộ<br/>PA2: Đọc SMS biến động / Open Banking API | Hỗ trợ đa ngân hàng, chi phí `0đ`, bảo mật cục bộ | **Chọn PA1:** Nhiều ngân hàng cắt SMS với giao dịch nhỏ; Open Banking vướng pháp lý. PA1 bắt đủ 7 ngân hàng/ví phổ biến và chặn OTP/tin rác cục bộ. |
+| **Khối 2: Lưu trữ & Trạng thái** | PA1: Lưu cục bộ trên thiết bị (`SharedPreferences` JSON)<br/>PA2: Đồng bộ Cloud Server | Quyền riêng tư tài chính, độ trễ thấp, hoạt động offline | **Chọn PA1:** Không cần tài khoản hay máy chủ ngoài, cập nhật ngay Widget khi phát sinh giao dịch. |
+| **Khối 3: Điểm chạm mở App Bank** | PA1: `UsageStatsManager` + Heads-up Notification<br/>PA2: `AccessibilityService` + Popup toàn màn hình | Ít xâm lấn quyền riêng tư, không che khung quét mã QR | **Chọn PA1:** Giữ thông thoáng camera quét QR và cung cấp sẵn 2 nút ngữ cảnh sinh viên ngay trên thanh thông báo. |
+| **Khối 4: Xử lý vượt định mức** | PA1: Chia đều `Delta` từ `00:00` hôm sau<br/>PA2: Khóa giao dịch / cảnh báo đỏ gắt | Không gây phản kháng tâm lý, khả thi về mặt hệ điều hành | **Chọn PA1:** Tôn trọng quyền tự chủ tài chính của sinh viên, giữ được thói quen sử dụng dài hạn. |
+
+---
+
+## 5. Kết quả kiểm thử Verification & Vòng lặp `DO–CHECK–REVISE`
+
+### 5.1 Kết quả chạy Unit Test tự động (`BudgetAndParserTest.kt`)
+
+Kết quả đo trực tiếp từ lệnh `.\gradlew.bat testDebugUnitTest assembleDebug --offline` (Gradle 9.6.0, JDK 21): **6/6 test case ĐẠT (0 lỗi, tổng thời gian chạy 0.082s)**; build thành công `app-debug.apk` (`57.347.421` bytes).
+
+| Test Case | Mã yêu cầu | Nội dung kiểm chứng | Kết quả đo được | Đánh giá |
+| :--- | :--- | :--- | :--- | :--- |
+| `TC-1` | `FR1`, `NFR1` | 20 mẫu thông báo (10 giao dịch thật MB/VCB/BIDV/TCB/ACB/MoMo/ZaloPay + 10 tin OTP/quảng cáo/chat) | `10/10` giao dịch đúng, `10/10` chặn nhiễu (`0.037s`) | **ĐẠT** |
+| `TC-2` | `FR2` | Kiểm tra ngưỡng Pin tài chính tại `0đ`, `55.000đ`, `80.000đ` trên định mức `90.000đ` | `SAFE` (100%) → `CAUTION` (39%) → `OVER_LIMIT` (11%) (`0.001s`) | **ĐẠT** |
+| `TC-3` | `FR3` | Giao dịch `180.000đ` khi bật cờ `[Trả hộ / Chia tiền]` | Trạng thái `PENDING_SPLIT`, chi cá nhân hôm nay giữ `0đ` (`0.003s`) | **ĐẠT** |
+| `TC-4` | `FR3` | Thông điệp Khoảng dừng nhận thức ở cả trạng thái an toàn và vượt ngưỡng | Hiển thị suất cơm khi còn dương & lời nhắc san đều nhẹ khi âm (`0.032s`) | **ĐẠT** |
+| `TC-5` | `FR4` | Chi vượt `150%` (`135.000đ / 90.000đ`) và chuyển sang ngày mới `00:00` | `Delta = 45.000đ`, chia đều `> 0`, định mức ngày mới `>= 10.000đ` (`< 0.001s`) | **ĐẠT** |
+| `TC-6` | `FR1` | Nhận thông báo cộng `+4.500.000đ` trợ cấp đầu tháng | Cộng đúng vào quỹ tháng & bật `needsAllowanceSetupPrompt = true` (`< 0.001s`) | **ĐẠT** |
+
+> *Ghi chú trung thực số liệu:* Các thông số về thời gian kích hoạt `UsageStatsManager` khi mở app ngân hàng thật và mức tiêu thụ pin 24h cần được đo trực tiếp trên điện thoại Android thật trong quá trình chạy thử nghiệm thực địa (hoặc chạy mục `TC-1` đến `TC-4` ngay trên tab **Kiểm thử** của app để xuất **Nhật ký kiểm thử**).
+
+### 5.2 Vòng lặp `DO – CHECK – REVISE` thực tế khi phát triển
+
+1. **Vòng lặp 1 (Khối 1 — Sửa lỗi Regex đơn vị `đ` tiếng Việt):**
+   - **CHECK:** Khi chạy bộ kiểm thử 20 mẫu, mẫu MoMo `"Thanh toán thành công -45.000đ tại Highlands Coffee Bách Khoa."` bị loại nhầm vì ký tự `\b` sau `đ` không nhận ranh giới từ với chữ Unicode tiếng Việt trong Java Regex mặc định.
+   - **REVISE:** Thay `\b` ở cuối `signedAmountRegex` và `verbAmountRegex` trong `NotificationParser.kt` bằng lookahead Unicode `(?![\p{L}\p{N}])`. Kết quả chạy lại `TC-1` đạt `10/10` giao dịch và `10/10` chặn nhiễu.
+2. **Vòng lặp 2 (Khối 2 — Tương thích Widget trên Android 9–11):**
+   - **CHECK:** Dự án đặt `minSdk = 28` (Android 9.0), nhưng `RemoteViews.setColorStateList(...)` trong `FinancialBatteryWidgetProvider.kt` chỉ có từ Android 12 (API 31), có nguy cơ gây crash `NoSuchMethodError` trên máy Android 9–11.
+   - **REVISE:** Bọc lời gọi `setColorStateList` trong kiểm tra `if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)` để Widget chạy ổn định trên toàn dải Android 9.0+.
+
+---
+
+## 6. Cấu trúc mã nguồn, Hướng dẫn Build & Kịch bản Demo tại lớp
+
+### 6.1 Cấu trúc thư mục chính
+
+- `SafeSpendAndroid/` — Dự án Android gốc (**Kotlin + Jetpack Compose + Material 3**, `minSdk = 28`, `targetSdk = 35`).
+  - `domain/NotificationParser.kt` — Bộ lọc nhiễu & Regex trích xuất giao dịch đa ngân hàng/ví.
+  - `domain/BudgetCalculator.kt` — Công thức định mức ngày, quy đổi suất cơm, ngưỡng Pin tài chính, Burn-rate & tái cân bằng `00:00`.
+  - `data/BudgetRepository.kt` — Lưu trữ cục bộ (`SharedPreferences` JSON), quản lý `PENDING_SPLIT` 24h, Cooldown 10 phút & xuất Nhật ký kiểm thử.
+  - `service/BankNotificationListenerService.kt` — Lắng nghe thông báo biến động số dư cục bộ.
+  - `service/BankAppMonitorService.kt` & `notification/CognitivePauseNotifier.kt` — Theo dõi mở app ngân hàng và đẩy Heads-up Notification kèm 2 nút `[Trả hộ / Chia tiền]`, `[Chỉ xem số dư]`.
+  - `widget/FinancialBatteryWidgetProvider.kt` — Home Screen Widget Pin tài chính.
+  - `worker/MidnightRecalibrationWorker.kt` — Tự động cân bằng lúc `00:05` hằng ngày.
+  - `ui/screens/` — `OnboardingScreen.kt`, `HomeDashboardScreen.kt`, `ShieldMonitorScreen.kt`, `VerificationLabScreen.kt`.
+  - `app/src/test/java/com/tdcn/luongngay/BudgetAndParserTest.kt` — Bộ Unit Test theo từng mã yêu cầu `FR1–FR4`, `NFR1`.
+- `prototype-preview.html` — Bản mô phỏng tương tác 3 tab trên trình duyệt khớp với giao diện Android để minh họa nhanh.
+
+### 6.2 Hướng dẫn Build `.APK` trên Android Studio
+
+1. Mở **Android Studio** -> **File → Open** -> chọn thư mục `SafeSpendAndroid`.
+2. Đợi Gradle Sync hoàn tất (dùng JDK 21 / Android SDK `compileSdk = 35`).
+3. Nhấn **Run ▶** để cài lên thiết bị/Emulator Android 9.0+, hoặc chọn **Build → Build Bundle(s) / APK(s) → Build APK(s)** để xuất `SafeSpendAndroid/app/build/outputs/apk/debug/app-debug.apk`.
+
+### 6.3 Kịch bản Demo tại lớp (3–5 phút)
+
+Mở tab **Kiểm thử** trong ứng dụng (hoặc nhấn các nút tương ứng ở thanh **Mô phỏng quét QR nhanh**):
+1. **Bước 1 (`FR1`):** Chạy nhận trợ cấp `+4,5tr` đầu tháng -> chuyển qua tab **Pin ngày** xem thẻ tách tiền trọ/điện nước & định mức an toàn/ngày.
+2. **Bước 2 (`FR3`):** Chạy mô phỏng mở **MB Bank** -> xem thông báo nổi Heads-up ở mép trên (không che khung QR) kèm 2 nút `[Trả hộ / Chia tiền]` và `[Chỉ xem số dư]`.
+3. **Bước 3 (`FR2`):** Mô phỏng quét QR `-35k`, `-45k` -> quan sát Pin tài chính đổi màu Xanh → Vàng → Cam và cập nhật số suất cơm cuối tháng.
+4. **Bước 4 (`FR4` & `Verification`):** Mô phỏng chi vượt `150%` và chuyển qua `00:00` hôm sau để chứng minh cơ chế san đều nhẹ nhàng (`>= 10.000đ/ngày`), sau đó bấm `TC-1`..`TC-4` để xem **Nhật ký kiểm thử** đối chiếu với Specification.

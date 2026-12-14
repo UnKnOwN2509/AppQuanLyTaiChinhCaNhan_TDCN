@@ -34,22 +34,11 @@ class PauseActionReceiver : BroadcastReceiver() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
-
-            ACTION_AVOID_IMPULSE -> {
-                repo.recordImpulseAvoided()
-                CognitivePauseNotifier.cancelCognitivePause(context)
-                Toast.makeText(
-                    context,
-                    "Tuyệt vời! Bạn vừa tránh được 1 khoản chi cảm tính hôm nay.",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
         }
     }
 
     companion object {
         const val ACTION_SPLIT_BILL = "com.tdcn.luongngay.ACTION_SPLIT_BILL"
         const val ACTION_JUST_CHECK_BALANCE = "com.tdcn.luongngay.ACTION_JUST_CHECK_BALANCE"
-        const val ACTION_AVOID_IMPULSE = "com.tdcn.luongngay.ACTION_AVOID_IMPULSE"
     }
 }

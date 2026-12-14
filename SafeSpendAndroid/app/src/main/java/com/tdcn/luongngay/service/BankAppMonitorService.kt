@@ -60,7 +60,6 @@ class BankAppMonitorService : Service() {
                             if (bank != null && outsideCooldown && notRecentlyNotifiedSameApp) {
                                 lastNotifiedPackage = fgPkg
                                 lastNotifiedAtMillis = now
-                                repo.recordCognitivePauseTriggered()
                                 CognitivePauseNotifier.showCognitivePause(
                                     applicationContext,
                                     bank.displayName,

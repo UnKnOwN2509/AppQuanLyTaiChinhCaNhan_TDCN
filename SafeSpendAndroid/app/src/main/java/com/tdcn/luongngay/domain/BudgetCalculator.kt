@@ -3,11 +3,9 @@ package com.tdcn.luongngay.domain
 import com.tdcn.luongngay.model.BatteryLevel
 import com.tdcn.luongngay.model.BudgetSnapshot
 import com.tdcn.luongngay.model.MonthBudgetState
-import com.tdcn.luongngay.model.MvpValidationMetrics
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionStatus
 import com.tdcn.luongngay.model.TransactionType
-import com.tdcn.luongngay.model.UatFeedbackEntry
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
@@ -15,8 +13,11 @@ import kotlin.math.roundToInt
 
 object BudgetCalculator {
 
-    private const val MIN_SAFE_FLOOR_VND = 10_000L
-    private const val LARGE_ALLOWANCE_THRESHOLD_VND = 1_000_000L
+    const val MIN_SAFE_FLOOR_VND = 10_000L
+    const val LARGE_ALLOWANCE_THRESHOLD_VND = 1_000_000L
+    const val SAFE_BATTERY_THRESHOLD_PCT = 50
+    const val CAUTION_BATTERY_THRESHOLD_PCT = 20
+    const val DEFAULT_MEAL_PRICE_VND = 30_000L
 
     fun computeSnapshot(state: MonthBudgetState): BudgetSnapshot {
         val totalDays = max(1, state.totalDaysInMonth)
@@ -37,8 +38,8 @@ object BudgetCalculator {
             .coerceIn(0, 100)
 
         val level = when {
-            todayRemaining < 0 || rawPercent < 20 -> BatteryLevel.OVER_LIMIT
-            rawPercent <= 50 -> BatteryLevel.CAUTION
+            todayRemaining < 0 || rawPercent < CAUTION_BATTERY_THRESHOLD_PCT -> BatteryLevel.OVER_LIMIT
+            rawPercent <= SAFE_BATTERY_THRESHOLD_PCT -> BatteryLevel.CAUTION
             else -> BatteryLevel.SAFE
         }
 
@@ -106,7 +107,7 @@ object BudgetCalculator {
     /**
      * Khoi 4: Tu dong can bang ngan sach luc 00:00 ngay moi (Guilt-free Recalibration).
      * Neu hom qua chi vuot dinh muc (delta > 0), chia deu nhe phan vuot chi cho cac ngay con lai
-     * va dam bao dinh muc ngay moi luon > 0 de khong gay hoang loan tam ly.
+     * va dam bao dinh muc ngay moi luon >= MIN_SAFE_FLOOR_VND (10.000d) de khong gay hoang loan tam ly.
      */
     fun rolloverToNewDay(
         state: MonthBudgetState,
@@ -121,7 +122,6 @@ object BudgetCalculator {
             priorDaysPersonalSpentVnd = state.priorDaysPersonalSpentVnd + state.todayPersonalSpentVnd,
             todayPersonalSpentVnd = 0L,
             currentDayOfMonth = newDayOfMonth,
-            safeStreakDays = if (delta == 0L) state.safeStreakDays + 1 else 0,
             lastRecalibrationDeltaVnd = delta,
             lastRecalibrationPerDayVnd = perDayAdjustment
         )
@@ -135,41 +135,6 @@ object BudgetCalculator {
             "Hôm nay bạn còn ${formatVnd(snapshot.todayRemainingVnd)} an toàn (~ ${formatMeals(snapshot.mealEquivalent)} suất cơm cuối tháng)."
         } else {
             "Hôm nay bạn đã vượt ${formatVnd(-snapshot.todayRemainingVnd)} • Khoản chi thêm sẽ được san đều nhẹ sang các ngày còn lại, bạn cứ bình tĩnh cân nhắc nhé!"
-        }
-    }
-
-    /**
-     * Tong hop quyet dinh hoc hoi theo vong lap Lean Startup (Xay dung - Do luong - Hoc hoi).
-     */
-    fun computeLearningDecision(
-        metrics: MvpValidationMetrics,
-        feedbackList: List<UatFeedbackEntry>
-    ): Pair<String, String> {
-        if (feedbackList.size < 3) {
-            return "Đang thu thập dữ liệu" to
-                "Cần tối thiểu 5–10 lượt đánh giá từ tân sinh viên (hiện có ${feedbackList.size}) cùng số liệu hành vi (${metrics.pauseTriggeredCount} lần bật khoảng dừng) trước khi chốt hướng đi tiếp."
-        }
-
-        val avgScore = feedbackList.map {
-            (it.usefulnessScore + it.easeOfUseScore + it.emotionScore) / 3.0
-        }.average()
-        val recommendRate = (feedbackList.count { it.wouldRecommend }.toDouble() / feedbackList.size.toDouble()) * 100.0
-        val avgStr = String.format(Locale.US, "%.1f", avgScore)
-        val recStr = "${recommendRate.roundToInt()}%"
-
-        return when {
-            avgScore >= 4.0 && recommendRate >= 70.0 -> {
-                "GIỮ HƯỚNG & MỞ RỘNG (Persevere)" to
-                    "Điểm trung bình $avgStr/5 và $recStr sinh viên sẵn sàng giới thiệu cho bạn cùng phòng. Giả thuyết giá trị cốt lõi đã được kiểm chứng, có thể mở rộng thử nghiệm và tinh chỉnh gói Plus."
-            }
-            avgScore >= 3.0 -> {
-                "TINH CHỈNH NGUYÊN MẪU (Iterate)" to
-                    "Điểm trung bình $avgStr/5 (tỷ lệ giới thiệu $recStr). Người dùng thấy hữu ích nhưng cần cải thiện trải nghiệm theo các góp ý ở Lưới phản hồi trước khi mở rộng."
-            }
-            else -> {
-                "CẦN CHUYỂN HƯỚNG (Pivot)" to
-                    "Điểm trung bình $avgStr/5 (tỷ lệ giới thiệu $recStr) chưa đạt kỳ vọng. Cần phỏng vấn lại sinh viên để điều chỉnh giả thuyết giá trị hoặc cách can thiệp."
-            }
         }
     }
 

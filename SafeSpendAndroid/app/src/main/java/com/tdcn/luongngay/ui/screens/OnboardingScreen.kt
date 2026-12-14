@@ -75,7 +75,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "Lương Ngày • SafeSpend MVP",
+                    text = "Lương Ngày • SafeSpend",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = TextDark
@@ -109,7 +109,7 @@ fun OnboardingScreen(
             }
         }
 
-        // Xem nhanh gia tri cot loi ngay tu man hinh dau (Value Proposition Preview)
+        // Thiet lap nhanh muc tro cap dau thang (Khoi 1)
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -214,13 +214,13 @@ fun OnboardingScreen(
             colors = ButtonDefaults.buttonColors(containerColor = SafeGreen)
         ) {
             Text(
-                text = "Bắt đầu trải nghiệm ngay (Hỗ trợ Demo)",
+                text = "Bắt đầu sử dụng",
                 fontWeight = FontWeight.Bold
             )
         }
 
         Text(
-            text = "Mẹo Demo: Bạn có thể vào ngay ứng dụng và dùng tab 'Demo & Test' để thử toàn bộ tính năng mà không cần chờ giao dịch thật.",
+            text = "Gợi ý kiểm thử: Vào tab 'Kiểm thử' để chạy bộ Test Case theo đặc tả FR1–FR4 mà không cần chờ giao dịch ngân hàng thật.",
             style = MaterialTheme.typography.bodySmall,
             color = TextMuted
         )

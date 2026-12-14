@@ -108,15 +108,6 @@ object CognitivePauseNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val avoidImpulseIntent = PendingIntent.getBroadcast(
-            context,
-            13,
-            Intent(context, PauseActionReceiver::class.java).apply {
-                action = PauseActionReceiver.ACTION_AVOID_IMPULSE
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
         val bodyText = BudgetCalculator.buildCognitivePauseMessage(snapshot)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_COGNITIVE_PAUSE)
@@ -128,7 +119,6 @@ object CognitivePauseNotifier {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
-            .addAction(0, "Giữ lại tiền", avoidImpulseIntent)
             .addAction(0, "Trả hộ / Chia tiền", splitIntent)
             .addAction(0, "Chỉ xem số dư", checkOnlyIntent)
             .build()

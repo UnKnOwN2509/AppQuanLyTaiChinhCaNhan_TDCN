@@ -8,17 +8,19 @@ import com.tdcn.luongngay.domain.ParseResult
 import com.tdcn.luongngay.model.BankAppConfig
 import com.tdcn.luongngay.model.BudgetSnapshot
 import com.tdcn.luongngay.model.MonthBudgetState
-import com.tdcn.luongngay.model.MvpValidationMetrics
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionStatus
 import com.tdcn.luongngay.model.TransactionType
-import com.tdcn.luongngay.model.UatFeedbackEntry
+import com.tdcn.luongngay.model.VerificationLogEntry
 import com.tdcn.luongngay.widget.FinancialBatteryWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 data class AppUiState(
@@ -27,8 +29,7 @@ data class AppUiState(
     val transactions: List<TransactionRecord> = emptyList(),
     val bankApps: List<BankAppConfig> = NotificationParser.defaultBankApps,
     val lastMorningMessage: String? = null,
-    val feedbackList: List<UatFeedbackEntry> = emptyList(),
-    val metrics: MvpValidationMetrics = MvpValidationMetrics()
+    val verificationLogs: List<VerificationLogEntry> = emptyList()
 )
 
 class BudgetRepository private constructor(private val appContext: Context) {
@@ -101,54 +102,13 @@ class BudgetRepository private constructor(private val appContext: Context) {
     fun activateCooldown(minutes: Int = 10) {
         val until = System.currentTimeMillis() + minutes * 60_000L
         updateState { current ->
-            current.copy(
-                budgetState = current.budgetState.copy(cooldownUntilMillis = until),
-                metrics = current.metrics.copy(checkOnlyUsedCount = current.metrics.checkOnlyUsedCount + 1)
-            )
+            current.copy(budgetState = current.budgetState.copy(cooldownUntilMillis = until))
         }
     }
 
     fun clearCooldown() {
         updateState { current ->
             current.copy(budgetState = current.budgetState.copy(cooldownUntilMillis = 0L))
-        }
-    }
-
-    fun recordCognitivePauseTriggered() {
-        updateState { current ->
-            current.copy(
-                metrics = current.metrics.copy(pauseTriggeredCount = current.metrics.pauseTriggeredCount + 1)
-            )
-        }
-    }
-
-    fun recordImpulseAvoided() {
-        updateState { current ->
-            current.copy(
-                metrics = current.metrics.copy(impulseAvoidedCount = current.metrics.impulseAvoidedCount + 1)
-            )
-        }
-    }
-
-    fun recordFakeDoorInterest(planName: String) {
-        updateState { current ->
-            current.copy(
-                metrics = current.metrics.copy(
-                    fakeDoorClicksCount = current.metrics.fakeDoorClicksCount + 1,
-                    fakeDoorInterested = true,
-                    fakeDoorSelectedPlan = planName
-                )
-            )
-        }
-    }
-
-    fun recordStoryboardStep(stepNumber: Int) {
-        updateState { current ->
-            current.copy(
-                metrics = current.metrics.copy(
-                    storyboardStepsCompleted = maxOf(current.metrics.storyboardStepsCompleted, stepNumber)
-                )
-            )
         }
     }
 
@@ -190,13 +150,11 @@ class BudgetRepository private constructor(private val appContext: Context) {
                             .coerceAtLeast(0L),
                         nextExpenseIsSplitBill = false
                     ),
-                    transactions = updatedList,
-                    metrics = current.metrics.copy(splitBillUsedCount = current.metrics.splitBillUsedCount + 1)
+                    transactions = updatedList
                 )
             } else {
                 current.copy(
-                    budgetState = current.budgetState.copy(nextExpenseIsSplitBill = true),
-                    metrics = current.metrics.copy(splitBillUsedCount = current.metrics.splitBillUsedCount + 1)
+                    budgetState = current.budgetState.copy(nextExpenseIsSplitBill = true)
                 )
             }
         }
@@ -257,13 +215,12 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 1
             }
             val rolled = BudgetCalculator.rolloverToNewDay(current.budgetState, nextDay)
-            if (rolled.lastRecalibrationDeltaVnd > 0L) {
-                morningMsg =
-                    "Hôm qua bạn đã tiêu vượt ${BudgetCalculator.formatVnd(rolled.lastRecalibrationDeltaVnd)}, " +
+            morningMsg = if (rolled.lastRecalibrationDeltaVnd > 0L) {
+                "Hôm qua bạn đã tiêu vượt ${BudgetCalculator.formatVnd(rolled.lastRecalibrationDeltaVnd)}, " +
                     "hệ thống đã tự động chia đều mức điều chỉnh nhẹ ${BudgetCalculator.formatVnd(rolled.lastRecalibrationPerDayVnd)}/ngày " +
                     "cho các ngày còn lại để bạn vẫn đủ chi tiêu cuối tháng."
             } else {
-                morningMsg = "Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã được nạp đầy!"
+                "Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã được nạp đầy!"
             }
             current.copy(
                 budgetState = rolled,
@@ -282,78 +239,62 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 transactions = defaultDemoTransactions(),
                 bankApps = NotificationParser.defaultBankApps,
                 lastMorningMessage = null,
-                feedbackList = it.feedbackList,
-                metrics = it.metrics.copy(storyboardStepsCompleted = 0)
+                verificationLogs = it.verificationLogs
             )
         }
     }
 
-    fun addUatFeedback(
-        testerName: String,
-        usefulness: Int,
-        easeOfUse: Int,
-        emotion: Int,
-        suggestion: String,
-        keepDoing: String = "",
-        stopDoing: String = "",
-        tryNext: String = "",
-        wouldRecommend: Boolean = true
+    fun recordVerificationLog(
+        testCaseId: String,
+        requirementCode: String,
+        measuredValue: String,
+        specTarget: String,
+        passed: Boolean
     ) {
-        val normalizedSuggestion = suggestion.trim().ifBlank { tryNext.trim() }
-        val entry = UatFeedbackEntry(
+        val entry = VerificationLogEntry(
             id = UUID.randomUUID().toString(),
-            testerName = testerName.ifBlank { "Tân sinh viên" },
-            usefulnessScore = usefulness,
-            easeOfUseScore = easeOfUse,
-            emotionScore = emotion,
-            suggestion = normalizedSuggestion,
-            keepDoing = keepDoing.trim(),
-            stopDoing = stopDoing.trim(),
-            tryNext = tryNext.trim(),
-            wouldRecommend = wouldRecommend
+            testCaseId = testCaseId,
+            requirementCode = requirementCode,
+            measuredValue = measuredValue,
+            specTarget = specTarget,
+            passed = passed
         )
         updateState { current ->
-            current.copy(feedbackList = listOf(entry) + current.feedbackList)
+            current.copy(verificationLogs = (listOf(entry) + current.verificationLogs).take(30))
         }
     }
 
-    fun buildValidationSummaryReport(): String {
+    fun clearVerificationLogs() {
+        updateState { current ->
+            current.copy(verificationLogs = emptyList())
+        }
+    }
+
+    fun buildVerificationLogReport(): String {
         val state = _uiState.value
         val snap = state.snapshot
-        val m = state.metrics
-        val fbs = state.feedbackList
-        val (decisionTitle, decisionDesc) = BudgetCalculator.computeLearningDecision(m, fbs)
-
-        val avgUseful = if (fbs.isEmpty()) 0.0 else fbs.map { it.usefulnessScore }.average()
-        val avgEase = if (fbs.isEmpty()) 0.0 else fbs.map { it.easeOfUseScore }.average()
-        val avgEmotion = if (fbs.isEmpty()) 0.0 else fbs.map { it.emotionScore }.average()
-        val recommendPct = if (fbs.isEmpty()) 0 else (fbs.count { it.wouldRecommend } * 100 / fbs.size)
+        val logs = state.verificationLogs
+        val timeFormatter = SimpleDateFormat("HH:mm:ss dd/MM/yyyy", Locale.getDefault())
 
         return buildString {
-            appendLine("=== BÁO CÁO KIỂM CHỨNG MVP • LƯƠNG NGÀY ===")
-            appendLine("1. Trạng thái ngân sách hiện tại:")
+            appendLine("=== NHẬT KÝ KIỂM THỬ (EDP VERIFICATION LOG) • LƯƠNG NGÀY ===")
+            appendLine("1. Tham số đặc tả & Trạng thái hệ thống hiện tại:")
+            appendLine("- Trợ cấp tháng: ${BudgetCalculator.formatVnd(state.budgetState.monthlyAllowanceVnd)} | Chi cố định: ${BudgetCalculator.formatVnd(state.budgetState.totalFixedVnd)}")
             appendLine("- Định mức an toàn hôm nay: ${BudgetCalculator.formatVnd(snap.todayRemainingVnd)} / ${BudgetCalculator.formatVnd(snap.todayDailyAllowanceVnd)} (${snap.batteryPercent}%)")
-            appendLine("- Chuỗi giữ định mức an toàn: ${state.budgetState.safeStreakDays} ngày")
+            appendLine("- Ngưỡng Pin tài chính: Xanh > ${BudgetCalculator.SAFE_BATTERY_THRESHOLD_PCT}% | Vàng ${BudgetCalculator.CAUTION_BATTERY_THRESHOLD_PCT}–${BudgetCalculator.SAFE_BATTERY_THRESHOLD_PCT}% | Cam/Đỏ < ${BudgetCalculator.CAUTION_BATTERY_THRESHOLD_PCT}%")
+            appendLine("- Sàn định mức an toàn tối thiểu: ${BudgetCalculator.formatVnd(BudgetCalculator.MIN_SAFE_FLOOR_VND)}/ngày | Đơn vị suất cơm: ${BudgetCalculator.formatVnd(state.budgetState.mealUnitPriceVnd)}")
             appendLine()
-            appendLine("2. Kết quả Pha Tạo mẫu & Kiểm tra (TDCN & TKKT):")
-            appendLine("- Cảnh Storyboard đã chạy: ${m.storyboardStepsCompleted}/4")
-            appendLine("- Số lượt đánh giá UAT: ${fbs.size}")
-            if (fbs.isNotEmpty()) {
-                appendLine("- Điểm TB: Chức năng ${String.format("%.1f", avgUseful)}/5 • Dễ dùng ${String.format("%.1f", avgEase)}/5 • Thẩm mỹ/Cảm xúc ${String.format("%.1f", avgEmotion)}/5")
-                appendLine("- Tỷ lệ sẵn sàng giới thiệu: $recommendPct%")
-                fbs.take(3).forEachIndexed { idx, fb ->
-                    appendLine("  #${idx + 1} ${fb.testerName}: Thích='${fb.keepDoing.ifBlank { "-" }}' | Sửa='${fb.stopDoing.ifBlank { "-" }}' | Thử='${fb.tryNext.ifBlank { fb.suggestion.ifBlank { "-" } }}'")
+            appendLine("2. Kết quả kiểm thử theo đặc tả (Verification):")
+            if (logs.isEmpty()) {
+                appendLine("- Chưa có bài kiểm thử nào được chạy trong phiên này. Vui lòng chạy TC-1 đến TC-4 trong tab Kiểm thử.")
+            } else {
+                val passedCount = logs.count { it.passed }
+                appendLine("- Tổng số lượt đo đã ghi nhận: ${logs.size} (Đạt: $passedCount/${logs.size})")
+                logs.forEach { log ->
+                    val statusText = if (log.passed) "ĐẠT" else "CHƯA ĐẠT"
+                    appendLine("  • [${log.testCaseId} | ${log.requirementCode}] $statusText — Đo được: ${log.measuredValue} (Mục tiêu: ${log.specTarget}) lúc ${timeFormatter.format(Date(log.timestampMillis))}")
                 }
             }
-            appendLine()
-            appendLine("3. Số liệu Vòng lặp Xây dựng – Đo lường – Học hỏi (ĐMST&KN):")
-            appendLine("- Số lần bật Khoảng dừng nhận thức: ${m.pauseTriggeredCount}")
-            appendLine("- Số lần chọn [Giữ lại tiền] (tránh chi cảm tính): ${m.impulseAvoidedCount}")
-            appendLine("- Số lần chọn [Trả hộ / Chia tiền]: ${m.splitBillUsedCount}")
-            appendLine("- Số lần chọn [Chỉ xem số dư]: ${m.checkOnlyUsedCount}")
-            appendLine("- Cổng giả Lương Ngày Plus (Fake Door): ${m.fakeDoorClicksCount} lượt quan tâm (Gói chọn: ${m.fakeDoorSelectedPlan.ifBlank { "Chưa chọn" }})")
-            appendLine("- Kết luận học hỏi: $decisionTitle")
-            appendLine("  -> $decisionDesc")
         }
     }
 
@@ -381,7 +322,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 todayPersonalSpentVnd = b.optLong("todayPersonalSpentVnd", 0L),
                 currentDayOfMonth = b.optInt("currentDayOfMonth", 8),
                 totalDaysInMonth = b.optInt("totalDaysInMonth", 30),
-                safeStreakDays = b.optInt("safeStreakDays", 3),
                 lastRecalibrationDeltaVnd = b.optLong("lastRecalibrationDeltaVnd", 0L),
                 lastRecalibrationPerDayVnd = b.optLong("lastRecalibrationPerDayVnd", 0L),
                 needsAllowanceSetupPrompt = b.optBoolean("needsAllowanceSetupPrompt", false),
@@ -420,37 +360,18 @@ class BudgetRepository private constructor(private val appContext: Context) {
             } else {
                 NotificationParser.defaultBankApps
             }
-            val fbArr = root.optJSONArray("feedbackList") ?: JSONArray()
-            val fbs = (0 until fbArr.length()).map { i ->
-                val o = fbArr.getJSONObject(i)
-                UatFeedbackEntry(
+            val logsArr = root.optJSONArray("verificationLogs") ?: JSONArray()
+            val logs = (0 until logsArr.length()).map { i ->
+                val o = logsArr.getJSONObject(i)
+                VerificationLogEntry(
                     id = o.getString("id"),
-                    testerName = o.getString("testerName"),
-                    usefulnessScore = o.getInt("usefulnessScore"),
-                    easeOfUseScore = o.getInt("easeOfUseScore"),
-                    emotionScore = o.getInt("emotionScore"),
-                    suggestion = o.optString("suggestion", ""),
-                    keepDoing = o.optString("keepDoing", ""),
-                    stopDoing = o.optString("stopDoing", ""),
-                    tryNext = o.optString("tryNext", ""),
-                    wouldRecommend = o.optBoolean("wouldRecommend", true),
+                    testCaseId = o.getString("testCaseId"),
+                    requirementCode = o.getString("requirementCode"),
+                    measuredValue = o.getString("measuredValue"),
+                    specTarget = o.getString("specTarget"),
+                    passed = o.getBoolean("passed"),
                     timestampMillis = o.getLong("timestampMillis")
                 )
-            }
-            val mObj = root.optJSONObject("metrics")
-            val metrics = if (mObj != null) {
-                MvpValidationMetrics(
-                    pauseTriggeredCount = mObj.optInt("pauseTriggeredCount", 0),
-                    impulseAvoidedCount = mObj.optInt("impulseAvoidedCount", 0),
-                    splitBillUsedCount = mObj.optInt("splitBillUsedCount", 0),
-                    checkOnlyUsedCount = mObj.optInt("checkOnlyUsedCount", 0),
-                    fakeDoorClicksCount = mObj.optInt("fakeDoorClicksCount", 0),
-                    fakeDoorInterested = mObj.optBoolean("fakeDoorInterested", false),
-                    fakeDoorSelectedPlan = mObj.optString("fakeDoorSelectedPlan", ""),
-                    storyboardStepsCompleted = mObj.optInt("storyboardStepsCompleted", 0)
-                )
-            } else {
-                MvpValidationMetrics()
             }
             AppUiState(
                 budgetState = budget,
@@ -458,8 +379,7 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 transactions = txs,
                 bankApps = banks,
                 lastMorningMessage = root.optString("lastMorningMessage", "").ifBlank { null },
-                feedbackList = fbs,
-                metrics = metrics
+                verificationLogs = logs
             )
         } catch (_: Exception) {
             AppUiState()
@@ -479,7 +399,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
             put("todayPersonalSpentVnd", b.todayPersonalSpentVnd)
             put("currentDayOfMonth", b.currentDayOfMonth)
             put("totalDaysInMonth", b.totalDaysInMonth)
-            put("safeStreakDays", b.safeStreakDays)
             put("lastRecalibrationDeltaVnd", b.lastRecalibrationDeltaVnd)
             put("lastRecalibrationPerDayVnd", b.lastRecalibrationPerDayVnd)
             put("needsAllowanceSetupPrompt", b.needsAllowanceSetupPrompt)
@@ -514,33 +433,18 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 })
             }
         })
-        root.put("feedbackList", JSONArray().apply {
-            state.feedbackList.take(20).forEach { fb ->
+        root.put("verificationLogs", JSONArray().apply {
+            state.verificationLogs.take(30).forEach { log ->
                 put(JSONObject().apply {
-                    put("id", fb.id)
-                    put("testerName", fb.testerName)
-                    put("usefulnessScore", fb.usefulnessScore)
-                    put("easeOfUseScore", fb.easeOfUseScore)
-                    put("emotionScore", fb.emotionScore)
-                    put("suggestion", fb.suggestion)
-                    put("keepDoing", fb.keepDoing)
-                    put("stopDoing", fb.stopDoing)
-                    put("tryNext", fb.tryNext)
-                    put("wouldRecommend", fb.wouldRecommend)
-                    put("timestampMillis", fb.timestampMillis)
+                    put("id", log.id)
+                    put("testCaseId", log.testCaseId)
+                    put("requirementCode", log.requirementCode)
+                    put("measuredValue", log.measuredValue)
+                    put("specTarget", log.specTarget)
+                    put("passed", log.passed)
+                    put("timestampMillis", log.timestampMillis)
                 })
             }
-        })
-        root.put("metrics", JSONObject().apply {
-            val m = state.metrics
-            put("pauseTriggeredCount", m.pauseTriggeredCount)
-            put("impulseAvoidedCount", m.impulseAvoidedCount)
-            put("splitBillUsedCount", m.splitBillUsedCount)
-            put("checkOnlyUsedCount", m.checkOnlyUsedCount)
-            put("fakeDoorClicksCount", m.fakeDoorClicksCount)
-            put("fakeDoorInterested", m.fakeDoorInterested)
-            put("fakeDoorSelectedPlan", m.fakeDoorSelectedPlan)
-            put("storyboardStepsCompleted", m.storyboardStepsCompleted)
         })
         if (state.lastMorningMessage != null) {
             root.put("lastMorningMessage", state.lastMorningMessage)
@@ -575,8 +479,8 @@ class BudgetRepository private constructor(private val appContext: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "luong_ngay_mvp_prefs"
-        private const val KEY_STATE_JSON = "app_ui_state_v1"
+        private const val PREFS_NAME = "luong_ngay_tdcn_prefs"
+        private const val KEY_STATE_JSON = "app_ui_state_tdcn_v1"
 
         @Volatile
         private var instance: BudgetRepository? = null
