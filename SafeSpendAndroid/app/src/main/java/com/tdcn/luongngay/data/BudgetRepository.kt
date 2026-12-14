@@ -348,17 +348,16 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 )
             }
             val banksArr = root.optJSONArray("bankApps")
-            val banks = if (banksArr != null && banksArr.length() > 0) {
-                (0 until banksArr.length()).map { i ->
+            val savedEnabledMap = if (banksArr != null && banksArr.length() > 0) {
+                (0 until banksArr.length()).associate { i ->
                     val o = banksArr.getJSONObject(i)
-                    BankAppConfig(
-                        packageName = o.getString("packageName"),
-                        displayName = o.getString("displayName"),
-                        enabled = o.getBoolean("enabled")
-                    )
+                    o.getString("packageName") to o.getBoolean("enabled")
                 }
             } else {
-                NotificationParser.defaultBankApps
+                emptyMap()
+            }
+            val banks = NotificationParser.defaultBankApps.map { defaultBank ->
+                defaultBank.copy(enabled = savedEnabledMap[defaultBank.packageName] ?: defaultBank.enabled)
             }
             val logsArr = root.optJSONArray("verificationLogs") ?: JSONArray()
             val logs = (0 until logsArr.length()).map { i ->

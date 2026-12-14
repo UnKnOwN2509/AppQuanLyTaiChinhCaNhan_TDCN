@@ -246,8 +246,8 @@
 
       <div class="bottom-nav">
         <button class="nav-btn active" onclick="switchTab(0, this)">🔋<span>Pin ngày</span></button>
-        <button class="nav-btn" onclick="switchTab(1, this)">🛡️<span>Lá chắn QR</span></button>
-        <button class="nav-btn" onclick="switchTab(2, this)">🧪<span>Kiểm thử</span></button>
+        <button class="nav-btn" onclick="switchTab(1, this)">🧪<span>Kiểm thử</span></button>
+        <button class="nav-btn" onclick="switchTab(2, this)">⚙️<span>Cài đặt</span></button>
       </div>
     </div>
   </div>
@@ -349,7 +349,7 @@ function switchTab(idx, btn) {
   state.tab = idx;
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
   if (btn) btn.classList.add('active');
-  const titles = ['Lương Ngày • Pin Tài Chính', 'Lá Chắn QR & Ngân Hàng', 'Kiểm Thử • EDP Verification'];
+  const titles = ['Lương Ngày • Pin Tài Chính', 'Kiểm Thử • EDP Verification', 'Cài Đặt & Quyền Hệ Thống'];
   document.getElementById('appBarTitle').textContent = titles[idx];
   render();
 }
@@ -410,16 +410,6 @@ function render() {
         </div>
       </div>
 
-      <div class="card">
-        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">⚡ Mô phỏng quét QR nhanh</div>
-        <div class="row" style="gap:6px;">
-          <button class="btn btn-outline" style="flex:1;padding:7px 4px;font-size:11px;" onclick="simExpense('MB Bank',25000,'Ăn sáng bánh mì')">-25k Sáng</button>
-          <button class="btn btn-outline" style="flex:1;padding:7px 4px;font-size:11px;" onclick="simExpense('MB Bank',35000,'Cơm trưa Bách Khoa')">-35k Trưa</button>
-          <button class="btn btn-outline" style="flex:1;padding:7px 4px;font-size:11px;" onclick="simExpense('MoMo',55000,'Trà sữa cùng bạn')">-55k Trà sữa</button>
-        </div>
-        <div style="font-size:10px;color:#64748b;margin-top:6px;">Trên máy thật, app tự đọc thông báo ngân hàng • Dùng nhanh nút trên khi trình diễn.</div>
-      </div>
-
       ${pendingSplits.length ? `
         <div class="card" style="background:#eef2ff;border-color:#c7d2fe;">
           <div style="font-weight:800;font-size:12px;color:#1e3a8a;margin-bottom:6px;">🤝 Chờ hoàn tiền (Trả hộ 24h)</div>
@@ -448,29 +438,6 @@ function render() {
       </div>
     `;
   } else if (state.tab === 1) {
-    const inCooldown = Date.now() < state.cooldownUntil;
-    c.innerHTML = `
-      <div class="card">
-        <div style="font-weight:800;font-size:13px;">Lá chắn điểm chạm trước khi quét QR</div>
-        <div style="font-size:12px;color:#64748b;margin-top:4px;">Tự động hiện thẻ nhắc nhẹ ở mép trên khi bạn mở MB, VCB, BIDV, Techcombank, ACB, MoMo, ZaloPay (không che mã QR).</div>
-        ${inCooldown ? `<div style="margin-top:8px;padding:8px;background:#eff6ff;border-radius:10px;font-size:12px;color:#1d4ed8;">⏸️ Đang bật [Chỉ xem số dư] (Cooldown 10 phút). <a href="#" onclick="state.cooldownUntil=0;render();return false;">Bật nhắc lại</a></div>` : ''}
-        ${state.nextIsSplit ? `<div style="margin-top:8px;padding:8px;background:#dcfce7;border-radius:10px;font-size:12px;color:#166534;">🤝 Giao dịch chi kế tiếp sẽ tạm treo 24h (Trả hộ bạn).</div>` : ''}
-      </div>
-      <div class="card" style="background:#dcfce7;border-color:#86efac;">
-        <div style="font-size:11px;font-weight:800;color:#14532d;">XEM TRƯỚC THÔNG BÁO NỔI (HEADS-UP)</div>
-        <div style="font-size:13px;font-weight:700;margin:4px 0 8px;">${buildPauseText(s)}</div>
-        <div style="font-size:11px;color:#166534;margin-bottom:8px;">2 nút 1 chạm trên thông báo: [Trả hộ / Chia tiền] • [Chỉ xem số dư]</div>
-        <button class="btn btn-green" onclick="triggerBankOpen('MB Bank')">Thử bật thông báo nổi ngay</button>
-      </div>
-      <div class="card">
-        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Chỉnh định mức & Đơn vị suất cơm</div>
-        <label style="font-size:11px;color:#64748b;">Trợ cấp tháng (đ)<input id="inAllow" type="number" value="${state.monthlyAllowance}"/></label>
-        <label style="font-size:11px;color:#64748b;">Tiền trọ + Điện nước cố định (đ)<input id="inFixed" type="number" value="${state.fixedRent + state.fixedUtilities + state.fixedOther}"/></label>
-        <label style="font-size:11px;color:#64748b;">Giá 1 suất cơm quy đổi (đ)<input id="inMeal" type="number" value="${state.mealPrice}"/></label>
-        <button class="btn btn-green" style="width:100%;margin-top:10px;" onclick="saveSettings()">Lưu & Tính định mức</button>
-      </div>
-    `;
-  } else {
     c.innerHTML = `
       <div class="card" style="background:#0f172a;color:#fff;">
         <div style="font-weight:800;font-size:13px;">Kiểm thử & Xác minh (EDP Bước 7 — Verification)</div>
@@ -499,6 +466,35 @@ function render() {
         `).join('') : '<div style="font-size:11px;color:#64748b;">Bấm TC-1 đến TC-4 phía trên để ghi nhận số liệu kiểm thử đối chiếu với Specification.</div>'}
       </div>
     `;
+  } else {
+    const inCooldown = Date.now() < state.cooldownUntil;
+    c.innerHTML = `
+      <div class="card">
+        <div style="font-weight:800;font-size:13px;">Quyền hệ thống & Thông báo nổi</div>
+        <div style="font-size:12px;color:#64748b;margin-top:4px;">Bật đủ 5 quyền: Thông báo nổi (Heads-up), Thẻ nổi mép trên, Đọc thông báo, Truy cập dữ liệu sử dụng, Chạy nền không tối ưu pin.</div>
+        <button class="btn btn-green" style="width:100%;margin-top:8px;" onclick="triggerBankOpen('Vietcombank')">Thử hiện thẻ nhắc ngay</button>
+        ${inCooldown ? `<div style="margin-top:8px;padding:8px;background:#eff6ff;border-radius:10px;font-size:12px;color:#1d4ed8;">⏸️ Đang bật [Chỉ xem số dư] (Cooldown 10 phút). <a href="#" onclick="state.cooldownUntil=0;render();return false;">Bật nhắc lại</a></div>` : ''}
+        ${state.nextIsSplit ? `<div style="margin-top:8px;padding:8px;background:#dcfce7;border-radius:10px;font-size:12px;color:#166534;">🤝 Giao dịch chi kế tiếp sẽ tạm treo 24h (Trả hộ bạn).</div>` : ''}
+      </div>
+      <div class="card">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Ngân hàng & Ví hỗ trợ (6 ứng dụng)</div>
+        <div style="font-size:12px;color:#475569;line-height:1.6;">
+          ✅ Vietcombank (com.VCB)<br/>
+          ✅ VietinBank iPay (com.vietinbank.ipay)<br/>
+          ✅ BIDV SmartBanking (com.vnpay.bidv)<br/>
+          ✅ Techcombank (vn.com.techcombank.bb.app)<br/>
+          ✅ MB Bank (com.mbmobile)<br/>
+          ✅ MoMo (com.mservice.momotransfer)
+        </div>
+      </div>
+      <div class="card">
+        <div style="font-weight:800;font-size:13px;margin-bottom:6px;">Chỉnh định mức & Đơn vị suất cơm</div>
+        <label style="font-size:11px;color:#64748b;">Trợ cấp tháng (đ)<input id="inAllow" type="number" value="${state.monthlyAllowance}"/></label>
+        <label style="font-size:11px;color:#64748b;">Tiền trọ + Điện nước cố định (đ)<input id="inFixed" type="number" value="${state.fixedRent + state.fixedUtilities + state.fixedOther}"/></label>
+        <label style="font-size:11px;color:#64748b;">Giá 1 suất cơm quy đổi (đ)<input id="inMeal" type="number" value="${state.mealPrice}"/></label>
+        <button class="btn btn-green" style="width:100%;margin-top:10px;" onclick="saveSettings()">Lưu & Tính định mức</button>
+      </div>
+    `;
   }
 }
 
@@ -519,7 +515,7 @@ function triggerBankOpen(bank) {
   const elapsed = (performance.now() - t0).toFixed(1);
   state.demoNote = `TC-3 (FR3/NFR2): Đã kích hoạt Heads-up ${bank} trong ${elapsed} ms (< 1.500 ms).`;
   addLog('TC-3', 'FR3 / NFR2', `Độ trễ hiển thị ${elapsed} ms (${bank})`, true);
-  if (state.tab === 2) render();
+  if (state.tab === 1) render();
 }
 
 function handlePauseSplit() {
@@ -616,11 +612,11 @@ function runTwentyTest() {
     { valid: true, text: 'MoMo: Thanh toan -45.000đ Highlands' },
     { valid: true, text: 'BIDV: GD -18.000 VND Gui xe' },
     { valid: true, text: 'Techcombank: -60.000 VND Bun dau' },
-    { valid: true, text: 'ACB ONE: -22.000 VND Mua do dung' },
+    { valid: true, text: 'VietinBank iPay: -22.000 VND Mua do dung' },
     { valid: true, text: 'MB Bank: GD +4.500.000 VND Tro cap thang' },
     { valid: true, text: 'MoMo: Nhan +50.000đ Minh Anh tra tien' },
     { valid: true, text: 'Vietcombank: -30.000 VND Com binh dan' },
-    { valid: true, text: 'ZaloPay: -15.000đ Ve xe buyt' },
+    { valid: true, text: 'VietinBank iPay: -15.000đ Ve xe buyt' },
     { valid: false, text: 'MB Bank: Ma OTP 482910' },
     { valid: false, text: 'MoMo: Uu dai voucher giam 50.000đ' },
     { valid: false, text: 'Vietcombank: SmartOTP 991204' },
@@ -628,7 +624,7 @@ function runTwentyTest() {
     { valid: false, text: 'BIDV: Bao tri he thong 01:00' },
     { valid: false, text: 'Messenger: Toi nay an lau 150.000đ nhe' },
     { valid: false, text: 'Shopee: Flash Sale 1.000đ!' },
-    { valid: false, text: 'ACB: Canh bao dang nhap moi' },
+    { valid: false, text: 'VietinBank iPay: Canh bao dang nhap moi' },
     { valid: false, text: 'MoMo: Moi ban be tang 500.000đ' },
     { valid: false, text: 'Gmail: Hoa don dien 180.000đ' }
   ];

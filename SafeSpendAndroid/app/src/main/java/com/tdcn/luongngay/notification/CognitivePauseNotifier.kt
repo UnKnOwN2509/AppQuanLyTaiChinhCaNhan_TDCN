@@ -8,7 +8,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,7 +23,7 @@ import com.tdcn.luongngay.receiver.PauseActionReceiver
 
 object CognitivePauseNotifier {
 
-    const val CHANNEL_COGNITIVE_PAUSE = "cognitive_pause_channel"
+    const val CHANNEL_COGNITIVE_PAUSE = "cognitive_pause_channel_v2"
     const val CHANNEL_MORNING_SUMMARY = "morning_summary_channel"
     const val CHANNEL_MONITOR_SERVICE = "monitor_foreground_channel"
 
@@ -31,13 +34,22 @@ object CognitivePauseNotifier {
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val audioAttr = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
         val pauseChannel = NotificationChannel(
             CHANNEL_COGNITIVE_PAUSE,
             "Khoảng dừng nhận thức (Trước khi quét QR)",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Nhắc nhẹ định mức an toàn hôm nay khi bạn mở app ngân hàng/ví điện tử"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             enableVibration(true)
+            vibrationPattern = longArrayOf(0L, 120L, 80L, 120L)
+            setSound(soundUri, audioAttr)
         }
 
         val morningChannel = NotificationChannel(
@@ -71,7 +83,7 @@ object CognitivePauseNotifier {
         )
         return NotificationCompat.Builder(context, CHANNEL_MONITOR_SERVICE)
             .setSmallIcon(R.drawable.ic_battery_notify)
-            .setContentTitle("Lương Ngày đang bảo vệ ví của bạn")
+            .setContentTitle("Lương Ngày đang theo dõi nhẹ nhàng")
             .setContentText("Xử lý 100% cục bộ trên máy • Không lưu mật khẩu/OTP")
             .setContentIntent(openAppIntent)
             .setOngoing(true)
@@ -80,6 +92,10 @@ object CognitivePauseNotifier {
     }
 
     fun showCognitivePause(context: Context, bankDisplayName: String, snapshot: BudgetSnapshot) {
+        if (Settings.canDrawOverlays(context)) {
+            FloatingPauseBanner.show(context.applicationContext, bankDisplayName, snapshot)
+        }
+
         if (!hasPostNotificationPermission(context)) return
         ensureChannels(context)
 
@@ -116,7 +132,9 @@ object CognitivePauseNotifier {
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
             .addAction(0, "Trả hộ / Chia tiền", splitIntent)
@@ -152,6 +170,7 @@ object CognitivePauseNotifier {
 
     fun cancelCognitivePause(context: Context) {
         NotificationManagerCompat.from(context).cancel(NOTIF_ID_PAUSE)
+        FloatingPauseBanner.dismiss()
     }
 
     private fun hasPostNotificationPermission(context: Context): Boolean {

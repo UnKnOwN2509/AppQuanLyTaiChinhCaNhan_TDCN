@@ -22,11 +22,13 @@ class BankAppMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var monitorJob: Job? = null
-    private var lastForegroundPackage: String? = null
+    private var activeForegroundPackage: String? = null
+    private var lastQueryMillis: Long = System.currentTimeMillis() - 3_000L
     private var lastNotifiedPackage: String? = null
     private var lastNotifiedAtMillis: Long = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
         startForeground(
             CognitivePauseNotifier.NOTIF_ID_SERVICE,
             CognitivePauseNotifier.buildMonitorServiceNotification(this)
@@ -46,19 +48,18 @@ class BankAppMonitorService : Service() {
                 if (powerManager.isInteractive) {
                     val state = repo.uiState.value
                     if (state.budgetState.monitorEnabled) {
-                        val fgPkg = detectForegroundPackage(usageStats)
-                        if (fgPkg != null && fgPkg != lastForegroundPackage) {
-                            lastForegroundPackage = fgPkg
+                        val newlyOpenedPkg = pollNewlyOpenedPackage(usageStats)
+                        if (newlyOpenedPkg != null) {
                             val bank = state.bankApps.firstOrNull {
-                                it.packageName == fgPkg && it.enabled
+                                it.packageName == newlyOpenedPkg && it.enabled
                             }
                             val now = System.currentTimeMillis()
                             val outsideCooldown = now > state.budgetState.cooldownUntilMillis
                             val notRecentlyNotifiedSameApp =
-                                fgPkg != lastNotifiedPackage || (now - lastNotifiedAtMillis) > 45_000L
+                                newlyOpenedPkg != lastNotifiedPackage || (now - lastNotifiedAtMillis) > 12_000L
 
                             if (bank != null && outsideCooldown && notRecentlyNotifiedSameApp) {
-                                lastNotifiedPackage = fgPkg
+                                lastNotifiedPackage = newlyOpenedPkg
                                 lastNotifiedAtMillis = now
                                 CognitivePauseNotifier.showCognitivePause(
                                     applicationContext,
@@ -75,23 +76,41 @@ class BankAppMonitorService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private fun detectForegroundPackage(usageStats: UsageStatsManager): String? {
+    private fun pollNewlyOpenedPackage(usageStats: UsageStatsManager): String? {
         val now = System.currentTimeMillis()
-        val events = usageStats.queryEvents(now - 5_000L, now)
+        val windowStart = maxOf(lastQueryMillis - 500L, now - 10_000L)
+        val events = usageStats.queryEvents(windowStart, now)
+        lastQueryMillis = now
+
         val event = UsageEvents.Event()
-        var latestPkg: String? = null
+        var newlyOpenedBankCandidate: String? = null
+
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-            ) {
-                latestPkg = event.packageName
+            val pkg = event.packageName ?: continue
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED,
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                    if (pkg != activeForegroundPackage) {
+                        activeForegroundPackage = pkg
+                        newlyOpenedBankCandidate = pkg
+                    }
+                }
+
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.MOVE_TO_BACKGROUND,
+                UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    if (pkg == activeForegroundPackage) {
+                        activeForegroundPackage = null
+                    }
+                }
             }
         }
-        return latestPkg
+        return newlyOpenedBankCandidate
     }
 
     override fun onDestroy() {
+        isRunning = false
         scope.cancel()
         super.onDestroy()
     }
@@ -99,7 +118,11 @@ class BankAppMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        private const val POLL_INTERVAL_MS = 1_500L
+        private const val POLL_INTERVAL_MS = 1_000L
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
 
         fun start(context: Context) {
             val intent = Intent(context, BankAppMonitorService::class.java)
@@ -107,6 +130,7 @@ class BankAppMonitorService : Service() {
         }
 
         fun stop(context: Context) {
+            isRunning = false
             context.stopService(Intent(context, BankAppMonitorService::class.java))
         }
     }

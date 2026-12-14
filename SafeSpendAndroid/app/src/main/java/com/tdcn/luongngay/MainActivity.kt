@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -41,7 +41,7 @@ import com.tdcn.luongngay.notification.CognitivePauseNotifier
 import com.tdcn.luongngay.service.BankAppMonitorService
 import com.tdcn.luongngay.ui.screens.HomeDashboardScreen
 import com.tdcn.luongngay.ui.screens.OnboardingScreen
-import com.tdcn.luongngay.ui.screens.ShieldMonitorScreen
+import com.tdcn.luongngay.ui.screens.SettingsScreen
 import com.tdcn.luongngay.ui.screens.VerificationLabScreen
 import com.tdcn.luongngay.ui.theme.LuongNgayTheme
 import com.tdcn.luongngay.ui.theme.TextDark
@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     permissions = PermissionHelper.checkAll(context)
                 }
 
-                // Cap nhat quyen khi nguoi dung quay lai tu Settings Android
+                // Cap nhat quyen va tu dong khoi dong dich vu theo doi khi quay lai app
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
@@ -84,28 +84,26 @@ class MainActivity : ComponentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
+                val requestPostNotif = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        PermissionHelper.openFloatingNotificationSettings(context)
+                    }
+                }
+
                 if (!uiState.budgetState.onboardingCompleted || forceShowOnboarding) {
                     OnboardingScreen(
                         uiState = uiState,
                         permissions = permissions,
-                        onQuickPresetAllowance = { allowance, fixed ->
-                            repo.updateAllowanceSettings(
-                                monthlyAllowance = allowance,
-                                fixedRent = fixed,
-                                fixedUtilities = 0L,
-                                fixedOther = 0L,
-                                mealPrice = uiState.budgetState.mealUnitPriceVnd
-                            )
-                        },
                         onRequestNotificationListener = { PermissionHelper.openNotificationListenerSettings(context) },
                         onRequestUsageStats = { PermissionHelper.openUsageAccessSettings(context) },
-                        onRequestPostNotification = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        },
+                        onRequestPostNotification = requestPostNotif,
+                        onRequestFloatingNotifSettings = { PermissionHelper.openFloatingNotificationSettings(context) },
+                        onRequestOverlayPermission = { PermissionHelper.openOverlayPermissionSettings(context) },
                         onRequestBatteryOptimization = { PermissionHelper.openBatteryOptimizationSettings(context) },
-                        onContinueToApp = {
+                        onCompleteWithAllowance = { allowance, rent, utilities, other, meal ->
+                            repo.updateAllowanceSettings(allowance, rent, utilities, other, meal)
                             repo.completeOnboarding()
                             forceShowOnboarding = false
                             if (permissions.usageStatsGranted && uiState.budgetState.monitorEnabled) {
@@ -121,8 +119,8 @@ class MainActivity : ComponentActivity() {
                                     Text(
                                         text = when (selectedTab) {
                                             0 -> "Lương Ngày • Pin Tài Chính"
-                                            1 -> "Lá Chắn QR & Ngân Hàng"
-                                            else -> "Kiểm Thử • EDP Verification"
+                                            1 -> "Kiểm Thử • EDP Verification"
+                                            else -> "Cài Đặt & Quyền Hệ Thống"
                                         },
                                         fontWeight = FontWeight.Bold,
                                         color = TextDark
@@ -142,14 +140,14 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = selectedTab == 1,
                                     onClick = { selectedTab = 1 },
-                                    icon = { Icon(Icons.Default.Shield, contentDescription = null) },
-                                    label = { Text("Lá chắn QR") }
+                                    icon = { Icon(Icons.Default.Science, contentDescription = null) },
+                                    label = { Text("Kiểm thử") }
                                 )
                                 NavigationBarItem(
                                     selected = selectedTab == 2,
                                     onClick = { selectedTab = 2 },
-                                    icon = { Icon(Icons.Default.Science, contentDescription = null) },
-                                    label = { Text("Kiểm thử") }
+                                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    label = { Text("Cài đặt") }
                                 )
                             }
                         }
@@ -170,36 +168,10 @@ class MainActivity : ComponentActivity() {
                                     uiState = uiState,
                                     onUpdateAllowance = repo::updateAllowanceSettings,
                                     onDismissSetupPrompt = repo::dismissSetupPrompt,
-                                    onSettlePendingSplit = repo::settlePendingSplit,
-                                    onQuickDemoExpense = { amount, label ->
-                                        repo.addQuickDemoExpense(amount, label)
-                                    }
+                                    onSettlePendingSplit = repo::settlePendingSplit
                                 )
 
-                                1 -> ShieldMonitorScreen(
-                                    uiState = uiState,
-                                    permissions = permissions,
-                                    onToggleMonitor = { enabled ->
-                                        repo.setMonitorEnabled(enabled)
-                                        if (enabled && permissions.usageStatsGranted) {
-                                            runCatching { BankAppMonitorService.start(context) }
-                                        } else if (!enabled) {
-                                            BankAppMonitorService.stop(context)
-                                        }
-                                    },
-                                    onToggleBankApp = repo::toggleBankApp,
-                                    onClearCooldown = repo::clearCooldown,
-                                    onOpenPermissionsSetup = { forceShowOnboarding = true },
-                                    onPreviewHeadsUp = {
-                                        CognitivePauseNotifier.showCognitivePause(
-                                            context,
-                                            "MB Bank",
-                                            uiState.snapshot
-                                        )
-                                    }
-                                )
-
-                                else -> VerificationLabScreen(
+                                1 -> VerificationLabScreen(
                                     uiState = uiState,
                                     onSimulateNotification = repo::processIncomingNotification,
                                     onTriggerCognitivePause = { bankName ->
@@ -222,6 +194,42 @@ class MainActivity : ComponentActivity() {
                                     onClearVerificationLogs = repo::clearVerificationLogs,
                                     onResetDemo = repo::resetDemoData,
                                     onShareVerificationReport = shareVerificationLogAction
+                                )
+
+                                else -> SettingsScreen(
+                                    uiState = uiState,
+                                    permissions = permissions,
+                                    onToggleMonitor = { enabled ->
+                                        repo.setMonitorEnabled(enabled)
+                                        if (enabled && permissions.usageStatsGranted) {
+                                            runCatching { BankAppMonitorService.start(context) }
+                                        } else if (!enabled) {
+                                            BankAppMonitorService.stop(context)
+                                        }
+                                    },
+                                    onToggleBankApp = repo::toggleBankApp,
+                                    onClearCooldown = repo::clearCooldown,
+                                    onRestartMonitorService = {
+                                        if (permissions.usageStatsGranted) {
+                                            runCatching { BankAppMonitorService.start(context) }
+                                        } else {
+                                            PermissionHelper.openUsageAccessSettings(context)
+                                        }
+                                    },
+                                    onRequestNotificationListener = { PermissionHelper.openNotificationListenerSettings(context) },
+                                    onRequestUsageStats = { PermissionHelper.openUsageAccessSettings(context) },
+                                    onRequestPostNotification = requestPostNotif,
+                                    onRequestFloatingNotifSettings = { PermissionHelper.openFloatingNotificationSettings(context) },
+                                    onRequestOverlayPermission = { PermissionHelper.openOverlayPermissionSettings(context) },
+                                    onRequestBatteryOptimization = { PermissionHelper.openBatteryOptimizationSettings(context) },
+                                    onPreviewHeadsUp = {
+                                        CognitivePauseNotifier.showCognitivePause(
+                                            context,
+                                            "Vietcombank",
+                                            uiState.snapshot
+                                        )
+                                    },
+                                    onOpenPermissionsSetup = { forceShowOnboarding = true }
                                 )
                             }
                         }

@@ -20,13 +20,12 @@ data class SimulatedNotification(
 object NotificationParser {
 
     val defaultBankApps: List<BankAppConfig> = listOf(
-        BankAppConfig("com.mbmobile", "MB Bank", true),
         BankAppConfig("com.VCB", "Vietcombank", true),
+        BankAppConfig("com.vietinbank.ipay", "VietinBank iPay", true),
         BankAppConfig("com.vnpay.bidv", "BIDV SmartBanking", true),
         BankAppConfig("vn.com.techcombank.bb.app", "Techcombank", true),
-        BankAppConfig("mobile.acb.com.vn", "ACB ONE", true),
-        BankAppConfig("com.mservice.momotransfer", "MoMo", true),
-        BankAppConfig("vn.com.vng.zalopay", "ZaloPay", true)
+        BankAppConfig("com.mbmobile", "MB Bank", true),
+        BankAppConfig("com.mservice.momotransfer", "MoMo", true)
     )
 
     private val noiseKeywords = listOf(
@@ -141,7 +140,7 @@ object NotificationParser {
 
     /**
      * 20 mau thong bao gia lap theo Test Case 1 trong tai lieu thiet ke:
-     * - 10 giao dich +/- tien that tu MB, VCB, BIDV, Techcombank, ACB, MoMo
+     * - 10 giao dich +/- tien that tu Vietcombank, VietinBank iPay, BIDV, Techcombank, MB Bank, MoMo
      * - 10 tin nhieu (OTP, khuyen mai, quang cao, tin nhan ca nhan)
      */
     fun buildTwentyTestNotifications(): List<SimulatedNotification> = listOf(
@@ -151,11 +150,11 @@ object NotificationParser {
         SimulatedNotification("com.mservice.momotransfer", "MoMo", "Thanh toán thành công -45.000đ tại Highlands Coffee Bách Khoa.", true),
         SimulatedNotification("com.vnpay.bidv", "BIDV", "TK 2151****09 GD: -18.000 VND gui xe & in tai lieu. So du: 920.000 VND", true),
         SimulatedNotification("vn.com.techcombank.bb.app", "Techcombank", "Biến động số dư: -60.000 VND. Thanh toán QR Bun Dau Mam Tom.", true),
-        SimulatedNotification("mobile.acb.com.vn", "ACB ONE", "TK 1829**** -22.000 VND Mua do dung hoc tap. So du: 1.120.000 VND", true),
+        SimulatedNotification("com.vietinbank.ipay", "VietinBank iPay", "TK 1088****22 -22.000 VND Mua do dung hoc tap. So du: 1.120.000 VND", true),
         SimulatedNotification("com.mbmobile", "MB Bank", "TK 0987****12 GD: +4.500.000 VND Bo me chuyen tro cap thang moi.", true),
         SimulatedNotification("com.mservice.momotransfer", "MoMo", "Nhận tiền: +50.000đ từ Minh Anh (trả tiền trà sữa hôm qua).", true),
         SimulatedNotification("com.VCB", "Vietcombank", "SD TK 1029****88 -30.000 VND Thanh toan QR Quan Com Binh Dan.", true),
-        SimulatedNotification("vn.com.vng.zalopay", "ZaloPay", "Giao dịch -15.000đ thanh toán vé xe buýt tháng.", true),
+        SimulatedNotification("com.vietinbank.ipay", "VietinBank iPay", "Giao dịch -15.000đ thanh toán vé xe buýt tháng.", true),
 
         // 10 tin nhieu can loai bo 100%
         SimulatedNotification("com.mbmobile", "MB Bank", "Mã OTP xác thực giao dịch của Quý khách là 482910. Không chia sẻ cho ai.", false),
@@ -165,7 +164,7 @@ object NotificationParser {
         SimulatedNotification("com.vnpay.bidv", "BIDV", "Thông báo bảo trì hệ thống từ 01:00 đến 02:00 sáng Chủ nhật.", false),
         SimulatedNotification("com.facebook.orca", "Messenger", "Bạn cùng phòng: Tối nay ăn lẩu 150.000đ nhé, nhớ mang ví!", false),
         SimulatedNotification("com.shopee.vn", "Shopee", "Flash Sale 12.12! Săn deal 1.000đ chỉ trong khung giờ vàng!", false),
-        SimulatedNotification("mobile.acb.com.vn", "ACB ONE", "Cảnh báo đăng nhập trên thiết bị mới lúc 21:05.", false),
+        SimulatedNotification("com.vietinbank.ipay", "VietinBank iPay", "Cảnh báo đăng nhập trên thiết bị mới lúc 21:05.", false),
         SimulatedNotification("com.mservice.momotransfer", "MoMo", "Mời bạn bè dùng MoMo để nhận quà tặng bạn lên đến 500.000đ!", false),
         SimulatedNotification("com.google.android.gm", "Gmail", "Hóa đơn tiền điện ký túc xá tháng này là 180.000đ.", false)
     )

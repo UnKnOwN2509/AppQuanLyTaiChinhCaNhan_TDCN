@@ -73,8 +73,7 @@ fun HomeDashboardScreen(
     uiState: AppUiState,
     onUpdateAllowance: (Long, Long, Long, Long, Long) -> Unit,
     onDismissSetupPrompt: () -> Unit,
-    onSettlePendingSplit: (String, Boolean) -> Unit,
-    onQuickDemoExpense: (Long, String) -> Unit
+    onSettlePendingSplit: (String, Boolean) -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
 
@@ -304,54 +303,6 @@ fun HomeDashboardScreen(
                         text = burnAdvice,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (snapshot.burnRateWarning) SoftAlertOrange else TextMuted
-                    )
-                }
-            }
-        }
-
-        // Mo phong quet QR nhanh de demo truc tiep ngay tren man hinh chinh
-        item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Mô phỏng quét QR nhanh",
-                        fontWeight = FontWeight.Bold,
-                        color = TextDark
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onQuickDemoExpense(25_000L, "Ăn sáng bánh mì & trà đá") },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("-25k Ăn sáng", style = MaterialTheme.typography.labelSmall)
-                        }
-                        OutlinedButton(
-                            onClick = { onQuickDemoExpense(35_000L, "Cơm trưa Bách Khoa") },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("-35k Cơm trưa", style = MaterialTheme.typography.labelSmall)
-                        }
-                        OutlinedButton(
-                            onClick = { onQuickDemoExpense(55_000L, "Trà sữa cùng bạn") },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("-55k Trà sữa", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    Text(
-                        text = "Trên máy thật, app tự đọc thông báo ngân hàng • Dùng nhanh nút trên khi demo trên máy ảo.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
                     )
                 }
             }
