@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tdcn.luongngay.data.AppUiState
@@ -44,6 +45,7 @@ import com.tdcn.luongngay.ui.theme.SoftAlertOrange
 import com.tdcn.luongngay.ui.theme.SoftAlertOrangeBg
 import com.tdcn.luongngay.ui.theme.TextDark
 import com.tdcn.luongngay.ui.theme.TextMuted
+import com.tdcn.luongngay.widget.FinancialBatteryWidgetProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,6 +64,7 @@ fun VerificationLabScreen(
     onResetDemo: () -> Unit,
     onShareVerificationReport: () -> Unit
 ) {
+    val context = LocalContext.current
     var tc1Summary by remember { mutableStateOf<String?>(null) }
     var tc1Details by remember { mutableStateOf<List<String>>(emptyList()) }
     var inAppHeadsUpBank by remember { mutableStateOf<String?>(null) }
@@ -120,18 +123,23 @@ fun VerificationLabScreen(
         val cautionSnap = BudgetCalculator.computeSnapshot(base.copy(todayPersonalSpentVnd = 55_000L))
         val overSnap = BudgetCalculator.computeSnapshot(base.copy(todayPersonalSpentVnd = 80_000L))
 
+        val widgetStartNs = System.nanoTime()
+        FinancialBatteryWidgetProvider.refreshAll(context)
+        val widgetMs = (System.nanoTime() - widgetStartNs) / 1_000_000.0
+
         val passed = safeSnap.batteryLevel == BatteryLevel.SAFE &&
             cautionSnap.batteryLevel == BatteryLevel.CAUTION &&
             overSnap.batteryLevel == BatteryLevel.OVER_LIMIT &&
-            safeSnap.todayDailyAllowanceVnd == 90_000L
+            safeSnap.todayDailyAllowanceVnd == 90_000L &&
+            widgetMs < 2_000.0
 
-        val measured = "${safeSnap.batteryPercent}% (Xanh) -> ${cautionSnap.batteryPercent}% (Vàng) -> ${overSnap.batteryPercent}% (Cam/Đỏ)"
-        demoStatusNote = "TC-2 (FR2): Đã kiểm tra 3 ngưỡng Pin & quy đổi ${BudgetCalculator.formatMeals(safeSnap.mealEquivalent)} suất cơm."
+        val measured = "${safeSnap.batteryPercent}% -> ${cautionSnap.batteryPercent}% -> ${overSnap.batteryPercent}% | Widget: ${String.format(Locale.US, "%.1f ms", widgetMs)}"
+        demoStatusNote = "TC-2 (FR2): Đã kiểm tra 3 ngưỡng Pin & cập nhật Widget (${String.format(Locale.US, "%.1f ms", widgetMs)})."
         onRecordVerificationLog(
             "TC-2",
             "FR2",
             measured,
-            "Xanh (>50%) -> Vàng (20–50%) -> Cam/Đỏ (<20%)",
+            "3 ngưỡng Pin & cập nhật Widget < 2.000 ms",
             passed
         )
     }

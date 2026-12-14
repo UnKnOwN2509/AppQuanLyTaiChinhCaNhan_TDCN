@@ -7,6 +7,7 @@
 local.properties
 **/local.properties
 *.apk
+!releases/SafeSpend.apk
 *.aab
 .DS_Store
 Thumbs.db
