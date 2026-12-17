@@ -19,17 +19,20 @@ import com.tdcn.luongngay.MainActivity
 import com.tdcn.luongngay.R
 import com.tdcn.luongngay.domain.BudgetCalculator
 import com.tdcn.luongngay.model.BudgetSnapshot
+import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.receiver.PauseActionReceiver
 
 object CognitivePauseNotifier {
 
     const val CHANNEL_COGNITIVE_PAUSE = "cognitive_pause_channel_v2"
+    const val CHANNEL_TRANSACTION_UPDATE = "safespend_tx_update_v1"
     const val CHANNEL_MORNING_SUMMARY = "morning_summary_channel"
     const val CHANNEL_MONITOR_SERVICE = "monitor_foreground_channel"
 
     const val NOTIF_ID_PAUSE = 1001
     const val NOTIF_ID_MORNING = 1002
     const val NOTIF_ID_SERVICE = 1003
+    const val NOTIF_ID_TX_UPDATE = 1004
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -52,6 +55,17 @@ object CognitivePauseNotifier {
             setSound(soundUri, audioAttr)
         }
 
+        val txUpdateChannel = NotificationChannel(
+            CHANNEL_TRANSACTION_UPDATE,
+            "Cập nhật số dư an toàn sau giao dịch",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Thông báo số tiền vừa thu/chi và số dư an toàn còn lại hôm nay"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            enableVibration(true)
+            setSound(soundUri, audioAttr)
+        }
+
         val morningChannel = NotificationChannel(
             CHANNEL_MORNING_SUMMARY,
             "Tổng kết cân bằng ngân sách",
@@ -69,6 +83,7 @@ object CognitivePauseNotifier {
         }
 
         manager.createNotificationChannel(pauseChannel)
+        manager.createNotificationChannel(txUpdateChannel)
         manager.createNotificationChannel(morningChannel)
         manager.createNotificationChannel(serviceChannel)
     }
@@ -83,8 +98,8 @@ object CognitivePauseNotifier {
         )
         return NotificationCompat.Builder(context, CHANNEL_MONITOR_SERVICE)
             .setSmallIcon(R.drawable.ic_battery_notify)
-            .setContentTitle("Lương Ngày đang theo dõi nhẹ nhàng")
-            .setContentText("Xử lý 100% cục bộ trên máy • Không lưu mật khẩu/OTP")
+            .setContentTitle("SafeSpend đang theo dõi nhẹ nhàng")
+            .setContentText("Xử lý 100% cục bộ trên máy • Không gửi dữ liệu ra ngoài")
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setSilent(true)
@@ -106,15 +121,6 @@ object CognitivePauseNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val splitIntent = PendingIntent.getBroadcast(
-            context,
-            11,
-            Intent(context, PauseActionReceiver::class.java).apply {
-                action = PauseActionReceiver.ACTION_SPLIT_BILL
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
         val checkOnlyIntent = PendingIntent.getBroadcast(
             context,
             12,
@@ -124,11 +130,20 @@ object CognitivePauseNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val avoidImpulseIntent = PendingIntent.getBroadcast(
+            context,
+            13,
+            Intent(context, PauseActionReceiver::class.java).apply {
+                action = PauseActionReceiver.ACTION_AVOID_IMPULSE
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         val bodyText = BudgetCalculator.buildCognitivePauseMessage(snapshot)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_COGNITIVE_PAUSE)
             .setSmallIcon(R.drawable.ic_battery_notify)
-            .setContentTitle("Khoảng dừng nhận thức • $bankDisplayName")
+            .setContentTitle("SafeSpend • $bankDisplayName")
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -137,11 +152,44 @@ object CognitivePauseNotifier {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent)
-            .addAction(0, "Trả hộ / Chia tiền", splitIntent)
-            .addAction(0, "Chỉ xem số dư", checkOnlyIntent)
+            .addAction(0, "Giữ lại tiền", avoidImpulseIntent)
+            .addAction(0, "Chỉ xem số dư (10p)", checkOnlyIntent)
             .build()
 
         NotificationManagerCompat.from(context).notify(NOTIF_ID_PAUSE, notification)
+    }
+
+    fun showTransactionUpdatedNotification(
+        context: Context,
+        record: TransactionRecord,
+        snapshot: BudgetSnapshot
+    ) {
+        if (!hasPostNotificationPermission(context)) return
+        ensureChannels(context)
+
+        val openAppIntent = PendingIntent.getActivity(
+            context,
+            30,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val bodyText = BudgetCalculator.buildPostTransactionMessage(record, snapshot)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_TRANSACTION_UPDATE)
+            .setSmallIcon(R.drawable.ic_battery_notify)
+            .setContentTitle("SafeSpend • Cập nhật từ ${record.bankName}")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent)
+            .build()
+
+        NotificationManagerCompat.from(context).notify(NOTIF_ID_TX_UPDATE, notification)
     }
 
     fun showMorningSummary(context: Context, message: String) {
@@ -157,7 +205,7 @@ object CognitivePauseNotifier {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MORNING_SUMMARY)
             .setSmallIcon(R.drawable.ic_battery_notify)
-            .setContentTitle("Lương Ngày • Cân bằng nhẹ nhàng")
+            .setContentTitle("SafeSpend • Cân bằng nhẹ nhàng")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -170,6 +218,11 @@ object CognitivePauseNotifier {
 
     fun cancelCognitivePause(context: Context) {
         NotificationManagerCompat.from(context).cancel(NOTIF_ID_PAUSE)
+        FloatingPauseBanner.dismiss()
+    }
+
+    fun cancelAll(context: Context) {
+        NotificationManagerCompat.from(context).cancelAll()
         FloatingPauseBanner.dismiss()
     }
 

@@ -100,7 +100,8 @@ class BankAppMonitorService : Service() {
                 UsageEvents.Event.ACTIVITY_PAUSED,
                 UsageEvents.Event.MOVE_TO_BACKGROUND,
                 UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    if (pkg == activeForegroundPackage) {
+                    // Chi reset neu quay ve launcher/he thong ma khong bi de boi ACTIVITY_RESUMED moi
+                    if (pkg == activeForegroundPackage && newlyOpenedBankCandidate == null) {
                         activeForegroundPackage = null
                     }
                 }

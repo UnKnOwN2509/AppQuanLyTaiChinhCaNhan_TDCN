@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LuongNgayAndroid"
+rootProject.name = "SafeSpend"
 include(":app")

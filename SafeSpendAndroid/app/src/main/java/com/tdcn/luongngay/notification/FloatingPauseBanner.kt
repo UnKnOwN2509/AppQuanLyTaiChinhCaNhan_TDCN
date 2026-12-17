@@ -76,7 +76,7 @@ object FloatingPauseBanner {
             }
 
             val titleTv = TextView(appCtx).apply {
-                text = "Lương Ngày • $bankDisplayName"
+                text = "SafeSpend • $bankDisplayName"
                 setTextColor(Color.parseColor(accentHex))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTypeface(null, Typeface.BOLD)
@@ -107,44 +107,44 @@ object FloatingPauseBanner {
                 orientation = LinearLayout.HORIZONTAL
             }
 
-            val splitBtn = Button(appCtx).apply {
-                text = "Trả hộ / Chia tiền"
+            val keepMoneyBtn = Button(appCtx).apply {
+                text = "Giữ lại tiền"
                 isAllCaps = false
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), 0, dp(8), 0)
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#1D4ED8"))
+                    setColor(Color.parseColor("#16A34A"))
                     cornerRadius = dp(10).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                    marginEnd = dp(6)
+                    marginEnd = dp(4)
                 }
                 setOnClickListener {
-                    val converted = BudgetRepository.getInstance(appCtx).markNextOrRecentAsSplitBill()
                     CognitivePauseNotifier.cancelCognitivePause(appCtx)
-                    val toastText = if (converted) {
-                        "Đã chuyển giao dịch vừa rồi sang Chờ hoàn tiền 24h!"
-                    } else {
-                        "Đã bật Trả hộ / Chia tiền cho giao dịch QR tiếp theo (treo 24h)."
-                    }
-                    Toast.makeText(appCtx, toastText, Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        appCtx,
+                        "Tuyệt vời! Bạn vừa giữ lại tiền và tránh 1 khoản chi cảm tính.",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
 
             val checkOnlyBtn = Button(appCtx).apply {
-                text = "Chỉ xem số dư"
+                text = "Chỉ xem số dư (10p)"
                 isAllCaps = false
                 setTextColor(Color.parseColor("#0F172A"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTypeface(null, Typeface.BOLD)
+                setPadding(dp(8), 0, dp(8), 0)
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor("#F1F5F9"))
                     cornerRadius = dp(10).toFloat()
                     setStroke(dp(1), Color.parseColor("#CBD5E1"))
                 }
                 layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
-                    marginStart = dp(6)
+                    marginStart = dp(4)
                 }
                 setOnClickListener {
                     BudgetRepository.getInstance(appCtx).activateCooldown(10)
@@ -157,7 +157,7 @@ object FloatingPauseBanner {
                 }
             }
 
-            actionsRow.addView(splitBtn)
+            actionsRow.addView(keepMoneyBtn)
             actionsRow.addView(checkOnlyBtn)
 
             card.addView(headerRow)

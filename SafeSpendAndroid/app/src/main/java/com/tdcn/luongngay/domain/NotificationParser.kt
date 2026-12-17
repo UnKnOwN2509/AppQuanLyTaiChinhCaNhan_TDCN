@@ -28,28 +28,40 @@ object NotificationParser {
         BankAppConfig("com.mservice.momotransfer", "MoMo", true)
     )
 
-    private val noiseKeywords = listOf(
+    // Tu khoa bao mat / he thong: chan tuyet doi trong moi truong hop
+    private val hardNoiseKeywords = listOf(
         "otp", "mã xác thực", "ma xac thuc", "smartotp", "mật khẩu", "mat khau",
-        "khuyến mãi", "khuyen mai", "ưu đãi", "uu dai", "voucher", "giảm giá",
-        "giam gia", "quảng cáo", "quang cao", "flash sale", "trúng thưởng",
-        "trung thuong", "hoàn xu", "tặng bạn", "tang ban", "mời bạn bè",
         "cài đặt ngay", "nhắc hẹn", "bảo trì", "bao tri", "đăng nhập", "dang nhap"
     )
 
-    // Uu tien bat chuoi co dau +/- ro rang kem so tien VND
+    // Tu khoa quang cao: chi chan khi KHONG co cau truc giao dich hoan tat thuc te
+    private val promoNoiseKeywords = listOf(
+        "khuyến mãi", "khuyen mai", "ưu đãi", "uu dai", "voucher", "giảm giá",
+        "giam gia", "quảng cáo", "quang cao", "flash sale", "trúng thưởng",
+        "trung thuong", "hoàn xu", "tặng bạn", "tang ban", "mời bạn bè"
+    )
+
+    private val completedTransactionMarkers = listOf(
+        "giao dịch", "giao dich", "gd:", "biến động số dư", "bien dong so du",
+        "thanh toán thành công", "thanh toan thanh cong",
+        "chuyển khoản thành công", "chuyen khoan thanh cong",
+        "nhận tiền", "nhan tien", "nhận được", "nhan duoc"
+    )
+
+    // Uu tien bat chuoi co dau +/- ro rang kem so tien VND/VNĐ/đ/Đ
     private val signedAmountRegex = Regex(
-        """([+-])\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|d|vnđ|vnd)(?![\p{L}\p{N}])""",
+        """([+-])\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|Đ|d|D|vnđ|VNĐ|vnd|VND)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
 
-    // Hoac cum tu thanh toan / nhan tien kem so tien (truoc khi nhac so du)
+    // Hoac cum tu thanh toan / nhan tien / so tien kem so tien (ho tro tu dem nhu "thanh cong")
     private val verbAmountRegex = Regex(
-        """(?:thanh toán|thanh toan|trừ|tru|chi|chuyển|chuyen|nhận|nhan|cộng|cong|giao dịch|gd)[:\s]+(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:đ|d|vnđ|vnd)(?![\p{L}\p{N}])""",
+        """(?:số tiền(?:\s+giao dịch)?|so tien(?:\s+giao dich)?|thanh toán(?:\s+thành công)?|thanh toan(?:\s+thanh cong)?|chuyển khoản(?:\s+thành công)?|chuyen khoan(?:\s+thanh cong)?|bị trừ|bi tru|trừ|tru|chi|chuyển|chuyen|nhận(?:\s+được|\s+tiền)?|nhan(?:\s+duoc|\s+tien)?|cộng|cong|giao dịch|gd)[:\s]+([+-]?\s*(?:\d{1,3}(?:[.,]\d{3})+|\d{4,}))\s*(?:đ|Đ|d|D|vnđ|VNĐ|vnd|VND)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
 
     private val incomeHints = listOf(
-        "+", "nhận", "nhan tien", "cộng", "cong tien", "tiền về", "tien ve", "trợ cấp", "hoàn tiền"
+        "+", "nhận", "nhan tien", "nhan duoc", "cộng", "cong tien", "tiền về", "tien ve", "trợ cấp", "hoàn tiền"
     )
 
     private val expenseHints = listOf(
@@ -74,14 +86,20 @@ object NotificationParser {
         val combined = "$title $body".trim()
         val lower = combined.lowercase()
 
-        val matchedNoise = noiseKeywords.firstOrNull { lower.contains(it) }
-        if (matchedNoise != null) {
-            return ParseResult.FilteredNoise("Chứa từ khóa nhiễu/bảo mật ($matchedNoise)", combined)
+        val matchedHardNoise = hardNoiseKeywords.firstOrNull { lower.contains(it) }
+        if (matchedHardNoise != null) {
+            return ParseResult.FilteredNoise("Chứa từ khóa bảo mật/hệ thống ($matchedHardNoise)", combined)
         }
 
         val beforeBalance = trailingBalanceRegex.replace(combined, "").trim().ifBlank { combined }
-
         val signedMatch = signedAmountRegex.find(beforeBalance)
+        val hasCompletedMarker = completedTransactionMarkers.any { lower.contains(it) }
+
+        val matchedPromoNoise = promoNoiseKeywords.firstOrNull { lower.contains(it) }
+        if (matchedPromoNoise != null && signedMatch == null && !hasCompletedMarker) {
+            return ParseResult.FilteredNoise("Chứa từ khóa khuyến mãi ($matchedPromoNoise)", combined)
+        }
+
         val amountVnd: Long?
         val type: TransactionType?
 
@@ -92,8 +110,13 @@ object NotificationParser {
         } else {
             val verbMatch = verbAmountRegex.find(beforeBalance)
             if (verbMatch != null) {
-                amountVnd = normalizeAmount(verbMatch.groupValues[1])
-                type = inferType(beforeBalance.lowercase())
+                val rawAmount = verbMatch.groupValues[1].trim()
+                amountVnd = normalizeAmount(rawAmount)
+                type = when {
+                    rawAmount.startsWith("-") -> TransactionType.EXPENSE
+                    rawAmount.startsWith("+") -> TransactionType.INCOME
+                    else -> inferType(beforeBalance.lowercase())
+                }
             } else {
                 amountVnd = null
                 type = null
@@ -118,7 +141,12 @@ object NotificationParser {
     }
 
     private fun normalizeAmount(rawDigits: String): Long? {
-        val clean = rawDigits.replace(".", "").replace(",", "")
+        val clean = rawDigits
+            .replace("+", "")
+            .replace("-", "")
+            .replace(".", "")
+            .replace(",", "")
+            .replace(" ", "")
         return clean.toLongOrNull()
     }
 
@@ -139,7 +167,7 @@ object NotificationParser {
     }
 
     /**
-     * 20 mau thong bao gia lap theo Test Case 1 trong tai lieu thiet ke:
+     * 20 mau thong bao gia lap kiem thu bo loc giao dich & chan nhieu:
      * - 10 giao dich +/- tien that tu Vietcombank, VietinBank iPay, BIDV, Techcombank, MB Bank, MoMo
      * - 10 tin nhieu (OTP, khuyen mai, quang cao, tin nhan ca nhan)
      */

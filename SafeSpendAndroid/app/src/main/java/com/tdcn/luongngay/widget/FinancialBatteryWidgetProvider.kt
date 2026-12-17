@@ -55,35 +55,62 @@ class FinancialBatteryWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
         ) {
-            val snapshot = BudgetRepository.getInstance(context).uiState.value.snapshot
+            val uiState = BudgetRepository.getInstance(context).uiState.value
+            val snapshot = uiState.snapshot
+            val isPlusOrPro = uiState.budgetState.effectiveTier.hasPlusFeatures
             val views = RemoteViews(context.packageName, R.layout.widget_financial_battery)
 
-            val (statusLabel, accentColor) = when (snapshot.batteryLevel) {
-                BatteryLevel.SAFE -> "AN TOÀN (${snapshot.batteryPercent}%)" to Color.parseColor("#16A34A")
-                BatteryLevel.CAUTION -> "CẨN TRỌNG (${snapshot.batteryPercent}%)" to Color.parseColor("#D97706")
-                BatteryLevel.OVER_LIMIT -> "CẦN SAN SẺ (${snapshot.batteryPercent}%)" to Color.parseColor("#EA580C")
-            }
-
-            views.setTextViewText(R.id.widget_status_badge, statusLabel)
-            views.setTextColor(R.id.widget_status_badge, accentColor)
-
-            val amountText = if (snapshot.todayRemainingVnd >= 0L) {
-                BudgetCalculator.formatVnd(snapshot.todayRemainingVnd)
-            } else {
-                "Vượt ${BudgetCalculator.formatVnd(-snapshot.todayRemainingVnd)}"
-            }
-            views.setTextViewText(R.id.widget_amount, amountText)
-            views.setTextViewText(
-                R.id.widget_meals,
-                "~ ${BudgetCalculator.formatMeals(snapshot.mealEquivalent)} suất cơm cuối tháng"
-            )
-            views.setProgressBar(R.id.widget_battery_bar, 100, snapshot.batteryPercent, false)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                views.setColorStateList(
-                    R.id.widget_battery_bar,
-                    "setProgressTintList",
-                    ColorStateList.valueOf(accentColor)
+            if (!isPlusOrPro) {
+                val blueColor = Color.parseColor("#1D4ED8")
+                views.setTextViewText(R.id.widget_status_badge, "PLUS")
+                views.setTextColor(R.id.widget_status_badge, blueColor)
+                views.setTextViewText(R.id.widget_amount, "SafeSpend Plus")
+                views.setTextViewText(
+                    R.id.widget_meals,
+                    "Mở khóa Widget màn hình chính • Chạm để xem"
                 )
+                views.setProgressBar(R.id.widget_battery_bar, 100, 0, false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    views.setColorStateList(
+                        R.id.widget_battery_bar,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(blueColor)
+                    )
+                }
+            } else {
+                val (statusLabel, accentColor) = when {
+                    snapshot.isInMonthlyDebt -> "DƯ NỢ" to Color.parseColor("#EA580C")
+                    snapshot.batteryLevel == BatteryLevel.SAFE -> "AN TOÀN (${snapshot.batteryPercent}%)" to Color.parseColor("#16A34A")
+                    snapshot.batteryLevel == BatteryLevel.CAUTION -> "CẨN TRỌNG (${snapshot.batteryPercent}%)" to Color.parseColor("#D97706")
+                    else -> "VƯỢT MỨC (${snapshot.batteryPercent}%)" to Color.parseColor("#EA580C")
+                }
+
+                views.setTextViewText(R.id.widget_status_badge, statusLabel)
+                views.setTextColor(R.id.widget_status_badge, accentColor)
+
+                val amountText = when {
+                    snapshot.isInMonthlyDebt -> "Dư nợ ${BudgetCalculator.formatVnd(snapshot.monthlyDebtVnd)}"
+                    snapshot.todayRemainingVnd >= 0L -> BudgetCalculator.formatVnd(snapshot.todayRemainingVnd)
+                    else -> "Vượt ${BudgetCalculator.formatVnd(-snapshot.todayRemainingVnd)}"
+                }
+                views.setTextViewText(R.id.widget_amount, amountText)
+                val subtitle = when {
+                    snapshot.isInMonthlyDebt ->
+                        "Đang dư nợ ${BudgetCalculator.formatVnd(snapshot.monthlyDebtVnd)} so với ngân sách tháng"
+                    snapshot.isOverDailyLimit ->
+                        "Tiêu nhanh hơn dự kiến • Vượt 100% pin ngày"
+                    else ->
+                        "Pin ngày: ${snapshot.batteryPercent}%"
+                }
+                views.setTextViewText(R.id.widget_meals, subtitle)
+                views.setProgressBar(R.id.widget_battery_bar, 100, snapshot.batteryPercent, false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    views.setColorStateList(
+                        R.id.widget_battery_bar,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(accentColor)
+                    )
+                }
             }
 
             val launchIntent = PendingIntent.getActivity(

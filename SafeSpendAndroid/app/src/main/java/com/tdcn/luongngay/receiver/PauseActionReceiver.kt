@@ -14,17 +14,6 @@ class PauseActionReceiver : BroadcastReceiver() {
         val repo = BudgetRepository.getInstance(context)
 
         when (action) {
-            ACTION_SPLIT_BILL -> {
-                val converted = repo.markNextOrRecentAsSplitBill()
-                CognitivePauseNotifier.cancelCognitivePause(context)
-                val msg = if (converted) {
-                    "Đã chuyển giao dịch vừa rồi sang Chờ hoàn tiền 24h!"
-                } else {
-                    "Đã bật chế độ Trả hộ / Chia tiền cho giao dịch QR tiếp theo (treo 24h)."
-                }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            }
-
             ACTION_JUST_CHECK_BALANCE -> {
                 repo.activateCooldown(10)
                 CognitivePauseNotifier.cancelCognitivePause(context)
@@ -34,11 +23,20 @@ class PauseActionReceiver : BroadcastReceiver() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+
+            ACTION_AVOID_IMPULSE -> {
+                CognitivePauseNotifier.cancelCognitivePause(context)
+                Toast.makeText(
+                    context,
+                    "Tuyệt vời! Bạn vừa giữ lại tiền và tránh 1 khoản chi cảm tính hôm nay.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
     companion object {
-        const val ACTION_SPLIT_BILL = "com.tdcn.luongngay.ACTION_SPLIT_BILL"
         const val ACTION_JUST_CHECK_BALANCE = "com.tdcn.luongngay.ACTION_JUST_CHECK_BALANCE"
+        const val ACTION_AVOID_IMPULSE = "com.tdcn.luongngay.ACTION_AVOID_IMPULSE"
     }
 }

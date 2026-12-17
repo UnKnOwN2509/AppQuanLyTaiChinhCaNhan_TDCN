@@ -34,11 +34,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.tdcn.luongngay.data.AppUiState
 import com.tdcn.luongngay.domain.BudgetCalculator
+import com.tdcn.luongngay.ui.components.VndMoneyField
 import com.tdcn.luongngay.ui.theme.PrimaryBlue
 import com.tdcn.luongngay.ui.theme.SafeGreen
 import com.tdcn.luongngay.ui.theme.SafeGreenBg
@@ -69,24 +71,31 @@ fun OnboardingScreen(
     onRequestFloatingNotifSettings: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestBatteryOptimization: () -> Unit,
-    onCompleteWithAllowance: (Long, Long, Long, Long, Long) -> Unit
+    onCompleteWithAllowance: (Long, Long, Int, Boolean, Long) -> Unit
 ) {
     var currentStep by remember { mutableIntStateOf(1) }
 
     val b = uiState.budgetState
     var allowanceText by remember { mutableStateOf(b.monthlyAllowanceVnd.toString()) }
-    var rentText by remember { mutableStateOf(b.fixedRentVnd.toString()) }
-    var utilitiesText by remember { mutableStateOf((b.fixedUtilitiesVnd + b.fixedOtherVnd).toString()) }
-    var mealText by remember { mutableStateOf(b.mealUnitPriceVnd.toString()) }
+    var fixedCostsText by remember { mutableStateOf(b.fixedCostsVnd.toString()) }
+    var refillDayText by remember { mutableStateOf(b.budgetRefillDay.toString()) }
+    var priorSpentText by remember { mutableStateOf(b.priorDaysPersonalSpentVnd.toString()) }
+    var enableTenPercent by remember { mutableStateOf(b.enableTenPercentSavings) }
+
+    val parsedAllowance = allowanceText.toLongOrNull() ?: b.monthlyAllowanceVnd
+    val parsedFixedCosts = fixedCostsText.toLongOrNull() ?: 0L
+    val parsedRefillDay = (refillDayText.toIntOrNull() ?: b.budgetRefillDay).coerceIn(1, 31)
+    val parsedPriorSpent = priorSpentText.toLongOrNull() ?: 0L
+    val hasPlus = b.effectiveTier.hasPlusFeatures
 
     val previewState = b.copy(
-        monthlyAllowanceVnd = allowanceText.toLongOrNull() ?: b.monthlyAllowanceVnd,
-        fixedRentVnd = rentText.toLongOrNull() ?: 0L,
-        fixedUtilitiesVnd = utilitiesText.toLongOrNull() ?: 0L,
-        fixedOtherVnd = 0L,
-        mealUnitPriceVnd = (mealText.toLongOrNull() ?: b.mealUnitPriceVnd).coerceAtLeast(5_000L)
+        monthlyAllowanceVnd = parsedAllowance,
+        fixedCostsVnd = parsedFixedCosts,
+        budgetRefillDay = parsedRefillDay,
+        enableTenPercentSavings = enableTenPercent,
+        priorDaysPersonalSpentVnd = parsedPriorSpent
     )
-    val previewSnapshot = BudgetCalculator.computeSnapshot(previewState)
+    val previewSnapshot = BudgetCalculator.computeSnapshot(previewState, uiState.savingsGoals)
 
     Column(
         modifier = Modifier
@@ -116,7 +125,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
-                    text = "Lương Ngày • SafeSpend",
+                    text = "SafeSpend • Pin Tài Chính Cá Nhân",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = TextDark
@@ -125,7 +134,7 @@ fun OnboardingScreen(
                     text = if (currentStep == 1) {
                         "Bước 1/2: Cấp các quyền cần thiết"
                     } else {
-                        "Bước 2/2: Nhập mức quản lý chi tiêu"
+                        "Bước 2/2: Ngân sách tháng, ngày Refill & tiết kiệm"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = PrimaryBlue,
@@ -161,7 +170,7 @@ fun OnboardingScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Xử lý 100% cục bộ trên máy: chỉ đọc biến động (+/- tiền) từ ngân hàng, tự động chặn OTP, mật khẩu, tin nhắn riêng tư và không gửi dữ liệu ra ngoài.",
+                        text = "Xử lý 100% cục bộ trên máy, không quảng cáo và không gửi dữ liệu ra máy chủ: chỉ đọc biến động (+/- tiền) từ ngân hàng, tự động chặn OTP và tin nhắn riêng tư.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF166534)
                     )
@@ -190,7 +199,7 @@ fun OnboardingScreen(
                 icon = Icons.Default.NotificationsNone,
                 title = "3. Thông báo nổi (Heads-up)",
                 description = if (permissions.postNotificationGranted) {
-                    "Đã bật gửi thông báo. Bấm Cài đặt nếu máy chưa bật 'Thông báo nổi / Banner'."
+                    "Đã bật gửi thông báo. Bấm Mở cài đặt nếu máy chưa bật 'Thông báo nổi / Banner'."
                 } else {
                     "Cần cho phép hiển thị thông báo nổi ở mép trên khi mở app ngân hàng."
                 },
@@ -208,7 +217,7 @@ fun OnboardingScreen(
             PermissionCard(
                 icon = Icons.Default.Layers,
                 title = "4. Thẻ nổi ở mép trên (Khuyên dùng)",
-                description = "Đảm bảo thẻ nhắc nhỏ gọn luôn hiện rõ trên mọi dòng máy Android khi quét QR.",
+                description = "Đảm bảo thẻ nhắc 2 nút luôn hiện rõ trên mọi dòng máy Android khi quét QR.",
                 granted = permissions.overlayGranted,
                 buttonLabel = "Cấp quyền",
                 onGrantClick = onRequestOverlayPermission
@@ -240,7 +249,7 @@ fun OnboardingScreen(
             }
 
             Text(
-                text = "Bạn luôn có thể bật/chỉnh lại toàn bộ quyền bất kỳ lúc nào ở tab Cài đặt.",
+                text = "Bạn luôn có thể bật hoặc chỉnh lại toàn bộ quyền bất kỳ lúc nào ở tab Cài đặt.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted
             )
@@ -252,7 +261,7 @@ fun OnboardingScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Chọn nhanh hoặc nhập mức chi tiêu tháng",
+                        text = "Chọn nhanh hoặc nhập ngân sách tháng",
                         fontWeight = FontWeight.Bold,
                         color = TextDark
                     )
@@ -271,8 +280,7 @@ fun OnboardingScreen(
                                 Button(
                                     onClick = {
                                         allowanceText = amount.toString()
-                                        rentText = "1500000"
-                                        utilitiesText = "500000"
+                                        fixedCostsText = "2000000"
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue),
@@ -284,8 +292,7 @@ fun OnboardingScreen(
                                 OutlinedButton(
                                     onClick = {
                                         allowanceText = amount.toString()
-                                        rentText = "1500000"
-                                        utilitiesText = "500000"
+                                        fixedCostsText = "2000000"
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
@@ -296,10 +303,79 @@ fun OnboardingScreen(
                         }
                     }
 
-                    OnboardingNumberField("Tổng trợ cấp / thu nhập tháng (đ)", allowanceText) { allowanceText = it }
-                    OnboardingNumberField("Tiền phòng trọ cố định (đ)", rentText) { rentText = it }
-                    OnboardingNumberField("Điện, nước, mạng & chi cố định khác (đ)", utilitiesText) { utilitiesText = it }
-                    OnboardingNumberField("Đơn vị quy đổi 1 suất cơm (đ)", mealText) { mealText = it }
+                    VndMoneyField(
+                        label = "Tổng ngân sách / trợ cấp tháng",
+                        digitsValue = allowanceText,
+                        onDigitsChange = { allowanceText = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFEFF6FF))
+                            .padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Đề xuất trích tiết kiệm 10%: ${BudgetCalculator.formatVnd(previewSnapshot.suggestedTenPercentVnd)}/tháng",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryBlue
+                                )
+                                Text(
+                                    text = if (hasPlus) {
+                                        "Bật để tự động trừ 10% khỏi quỹ chi tiêu tháng & Burn-rate."
+                                    } else {
+                                        "Tự động trích 10% mở khóa ở gói SafeSpend Plus (hoặc mở Plus miễn phí 7 ngày khi đạt Streak 30 ngày)."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                            }
+                            if (hasPlus) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Switch(
+                                    checked = enableTenPercent,
+                                    onCheckedChange = { enableTenPercent = it }
+                                )
+                            }
+                        }
+                    }
+
+                    VndMoneyField(
+                        label = "Chi cố định hằng tháng (trọ, điện, nước, mạng…)",
+                        digitsValue = fixedCostsText,
+                        onDigitsChange = { fixedCostsText = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = refillDayText,
+                        onValueChange = { input ->
+                            val clean = input.filter { it.isDigit() }.take(2)
+                            refillDayText = clean
+                        },
+                        label = { Text("Ngày nạp ngân sách mới hằng tháng (1–31)", style = MaterialTheme.typography.labelSmall) },
+                        supportingText = { Text("Burn-rate tính từ ngày này đến ngày này tháng sau.", style = MaterialTheme.typography.labelSmall) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    VndMoneyField(
+                        label = "Đã chi trước đó trong tháng (nếu tải giữa tháng)",
+                        digitsValue = priorSpentText,
+                        onDigitsChange = { priorSpentText = it },
+                        supportingText = "Nhập 0 nếu bạn bắt đầu từ đầu kỳ; nếu đã tiêu trước khi tải app, hệ thống sẽ trừ vào phần còn lại.",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
@@ -309,7 +385,7 @@ fun OnboardingScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "Định mức an toàn dự kiến hôm nay",
+                        text = "Hôm nay bạn có thể tiêu an toàn (dự kiến)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF14532D)
@@ -321,7 +397,7 @@ fun OnboardingScreen(
                         color = SafeGreen
                     )
                     Text(
-                        text = "Tương đương ~ ${BudgetCalculator.formatMeals(previewSnapshot.mealEquivalent)} suất cơm cuối tháng",
+                        text = "Nạp ngân sách ngày $parsedRefillDay • Còn ${previewSnapshot.remainingDaysInMonth} ngày tới lần nạp tiếp theo",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF166534)
                     )
@@ -344,11 +420,11 @@ fun OnboardingScreen(
                 Button(
                     onClick = {
                         onCompleteWithAllowance(
-                            allowanceText.toLongOrNull() ?: b.monthlyAllowanceVnd,
-                            rentText.toLongOrNull() ?: 0L,
-                            utilitiesText.toLongOrNull() ?: 0L,
-                            0L,
-                            (mealText.toLongOrNull() ?: b.mealUnitPriceVnd).coerceAtLeast(5_000L)
+                            parsedAllowance,
+                            parsedFixedCosts,
+                            parsedRefillDay,
+                            enableTenPercent,
+                            parsedPriorSpent
                         )
                     },
                     modifier = Modifier
@@ -365,10 +441,10 @@ fun OnboardingScreen(
                 onClick = {
                     onCompleteWithAllowance(
                         b.monthlyAllowanceVnd,
-                        b.fixedRentVnd,
-                        b.fixedUtilitiesVnd,
-                        b.fixedOtherVnd,
-                        b.mealUnitPriceVnd
+                        b.fixedCostsVnd,
+                        b.budgetRefillDay,
+                        b.enableTenPercentSavings,
+                        b.priorDaysPersonalSpentVnd
                     )
                 },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -377,18 +453,6 @@ fun OnboardingScreen(
             }
         }
     }
-}
-
-@Composable
-private fun OnboardingNumberField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { input -> onValueChange(input.filter { it.isDigit() }) },
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth()
-    )
 }
 
 @Composable

@@ -1,4 +1,4 @@
-# Keep rules for SafeSpend / Luong Ngay release builds (TDCN & TKKT)
+# Keep rules for SafeSpend release builds
 -keep class com.tdcn.luongngay.model.** { *; }
 -keepclassmembers enum com.tdcn.luongngay.model.** {
     public static **[] values();

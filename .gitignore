@@ -9,6 +9,9 @@ local.properties
 *.apk
 !releases/SafeSpend.apk
 *.aab
+*.jks
+*.keystore
+keystore.properties
 .DS_Store
 Thumbs.db
 Lý thuyết/

@@ -38,7 +38,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="95.000đ"
+        android:text="90.000đ"
         android:textColor="#0F172A"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -48,7 +48,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:text="~ 3.1 suất cơm cuối tháng"
+        android:text="Pin ngày: 100%"
         android:textColor="#64748B"
         android:textSize="12sp" />
 

@@ -12,8 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -39,10 +40,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.tdcn.luongngay.data.BudgetRepository
 import com.tdcn.luongngay.notification.CognitivePauseNotifier
 import com.tdcn.luongngay.service.BankAppMonitorService
+import com.tdcn.luongngay.ui.screens.HistoryScreen
 import com.tdcn.luongngay.ui.screens.HomeDashboardScreen
 import com.tdcn.luongngay.ui.screens.OnboardingScreen
 import com.tdcn.luongngay.ui.screens.SettingsScreen
-import com.tdcn.luongngay.ui.screens.VerificationLabScreen
+import com.tdcn.luongngay.ui.screens.UpgradeScreen
 import com.tdcn.luongngay.ui.theme.LuongNgayTheme
 import com.tdcn.luongngay.ui.theme.TextDark
 import com.tdcn.luongngay.util.PermissionHelper
@@ -75,7 +77,10 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             permissions = PermissionHelper.checkAll(context)
-                            if (permissions.usageStatsGranted && uiState.budgetState.monitorEnabled) {
+                            if (uiState.budgetState.onboardingCompleted &&
+                                permissions.usageStatsGranted &&
+                                uiState.budgetState.monitorEnabled
+                            ) {
                                 runCatching { BankAppMonitorService.start(context) }
                             }
                         }
@@ -102,10 +107,17 @@ class MainActivity : ComponentActivity() {
                         onRequestFloatingNotifSettings = { PermissionHelper.openFloatingNotificationSettings(context) },
                         onRequestOverlayPermission = { PermissionHelper.openOverlayPermissionSettings(context) },
                         onRequestBatteryOptimization = { PermissionHelper.openBatteryOptimizationSettings(context) },
-                        onCompleteWithAllowance = { allowance, rent, utilities, other, meal ->
-                            repo.updateAllowanceSettings(allowance, rent, utilities, other, meal)
+                        onCompleteWithAllowance = { allowance, fixedCosts, refillDay, enableTenPct, priorSpent ->
+                            repo.updateAllowanceSettings(
+                                monthlyAllowance = allowance,
+                                fixedCosts = fixedCosts,
+                                budgetRefillDay = refillDay,
+                                enableTenPercentSavings = enableTenPct,
+                                priorDaysSpent = priorSpent
+                            )
                             repo.completeOnboarding()
                             forceShowOnboarding = false
+                            selectedTab = 0
                             if (permissions.usageStatsGranted && uiState.budgetState.monitorEnabled) {
                                 runCatching { BankAppMonitorService.start(context) }
                             }
@@ -118,9 +130,10 @@ class MainActivity : ComponentActivity() {
                                 title = {
                                     Text(
                                         text = when (selectedTab) {
-                                            0 -> "Lương Ngày • Pin Tài Chính"
-                                            1 -> "Kiểm Thử • EDP Verification"
-                                            else -> "Cài Đặt & Quyền Hệ Thống"
+                                            0 -> "SafeSpend • Pin Tài Chính"
+                                            1 -> "Lịch Sử Thu Chi"
+                                            2 -> "SafeSpend Plus & Pro"
+                                            else -> "Cài Đặt"
                                         },
                                         fontWeight = FontWeight.Bold,
                                         color = TextDark
@@ -135,65 +148,70 @@ class MainActivity : ComponentActivity() {
                                     selected = selectedTab == 0,
                                     onClick = { selectedTab = 0 },
                                     icon = { Icon(Icons.Default.BatteryChargingFull, contentDescription = null) },
-                                    label = { Text("Pin ngày") }
+                                    label = { Text("Tổng quan") }
                                 )
                                 NavigationBarItem(
                                     selected = selectedTab == 1,
                                     onClick = { selectedTab = 1 },
-                                    icon = { Icon(Icons.Default.Science, contentDescription = null) },
-                                    label = { Text("Kiểm thử") }
+                                    icon = { Icon(Icons.Default.ReceiptLong, contentDescription = null) },
+                                    label = { Text("Lịch sử") }
                                 )
                                 NavigationBarItem(
                                     selected = selectedTab == 2,
                                     onClick = { selectedTab = 2 },
+                                    icon = { Icon(Icons.Default.WorkspacePremium, contentDescription = null) },
+                                    label = { Text("Nâng cấp") }
+                                )
+                                NavigationBarItem(
+                                    selected = selectedTab == 3,
+                                    onClick = { selectedTab = 3 },
                                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                     label = { Text("Cài đặt") }
                                 )
                             }
                         }
                     ) { innerPadding ->
-                        val shareVerificationLogAction = {
-                            val reportText = repo.buildVerificationLogReport()
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, "Nhật ký kiểm thử (EDP Verification) - Lương Ngày")
-                                putExtra(Intent.EXTRA_TEXT, reportText)
-                            }
-                            context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ nhật ký kiểm thử"))
-                        }
-
                         Box(modifier = Modifier.padding(innerPadding)) {
                             when (selectedTab) {
                                 0 -> HomeDashboardScreen(
                                     uiState = uiState,
                                     onUpdateAllowance = repo::updateAllowanceSettings,
-                                    onDismissSetupPrompt = repo::dismissSetupPrompt,
-                                    onSettlePendingSplit = repo::settlePendingSplit
+                                    onUpdatePriorSpent = repo::updatePriorDaysSpent,
+                                    onResolvePendingDebt = repo::resolvePendingDebt,
+                                    onDismissRefillPrompt = repo::dismissRefillConfirmPrompt,
+                                    onAddSavingsGoal = repo::addSavingsGoal,
+                                    onDeleteSavingsGoal = repo::deleteSavingsGoal,
+                                    onNavigateToUpgrade = { selectedTab = 2 }
                                 )
 
-                                1 -> VerificationLabScreen(
+                                1 -> HistoryScreen(
                                     uiState = uiState,
-                                    onSimulateNotification = repo::processIncomingNotification,
-                                    onTriggerCognitivePause = { bankName ->
-                                        CognitivePauseNotifier.showCognitivePause(
-                                            context,
-                                            bankName,
-                                            uiState.snapshot
-                                        )
-                                    },
-                                    onPauseSplitAction = { repo.markNextOrRecentAsSplitBill() },
-                                    onPauseCheckOnlyAction = { repo.activateCooldown(10) },
-                                    onSimulateOverspend = { pct -> repo.simulateOverspend(pct) },
-                                    onSimulateMidnightRollover = {
-                                        val msg = repo.simulateMidnightRollover()
-                                        if (!msg.isNullOrBlank()) {
-                                            CognitivePauseNotifier.showMorningSummary(context, msg)
+                                    onAddManualTransaction = { type, amount, note ->
+                                        val record = repo.addManualTransaction(type, amount, note)
+                                        val latest = repo.uiState.value
+                                        if (latest.budgetState.postTransactionNotifEnabled) {
+                                            CognitivePauseNotifier.showTransactionUpdatedNotification(
+                                                context,
+                                                record,
+                                                latest.snapshot
+                                            )
                                         }
                                     },
-                                    onRecordVerificationLog = repo::recordVerificationLog,
-                                    onClearVerificationLogs = repo::clearVerificationLogs,
-                                    onResetDemo = repo::resetDemoData,
-                                    onShareVerificationReport = shareVerificationLogAction
+                                    onExportCsv = {
+                                        val csvText = repo.buildCsvExportReport()
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/csv"
+                                            putExtra(Intent.EXTRA_SUBJECT, "Báo cáo chi tiêu SafeSpend")
+                                            putExtra(Intent.EXTRA_TEXT, csvText)
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Xuất báo cáo SafeSpend"))
+                                    },
+                                    onNavigateToUpgrade = { selectedTab = 2 }
+                                )
+
+                                2 -> UpgradeScreen(
+                                    uiState = uiState,
+                                    onSelectTier = repo::setSubscriptionTier
                                 )
 
                                 else -> SettingsScreen(
@@ -207,7 +225,7 @@ class MainActivity : ComponentActivity() {
                                             BankAppMonitorService.stop(context)
                                         }
                                     },
-                                    onToggleBankApp = repo::toggleBankApp,
+                                    onTogglePostTxNotif = repo::setPostTransactionNotifEnabled,
                                     onClearCooldown = repo::clearCooldown,
                                     onRestartMonitorService = {
                                         if (permissions.usageStatsGranted) {
@@ -225,11 +243,16 @@ class MainActivity : ComponentActivity() {
                                     onPreviewHeadsUp = {
                                         CognitivePauseNotifier.showCognitivePause(
                                             context,
-                                            "Vietcombank",
+                                            "MB Bank",
                                             uiState.snapshot
                                         )
                                     },
-                                    onOpenPermissionsSetup = { forceShowOnboarding = true }
+                                    onOpenPermissionsSetup = { forceShowOnboarding = true },
+                                    onResetAllData = {
+                                        repo.resetAllDataToFreshInstall(context)
+                                        selectedTab = 0
+                                        forceShowOnboarding = false
+                                    }
                                 )
                             }
                         }

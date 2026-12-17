@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lương Ngày</string>
-    <string name="notification_listener_label">Lương Ngày - Đọc biến động số dư cục bộ</string>
-    <string name="widget_name">Pin Tài Chính (Lương Ngày)</string>
+    <string name="app_name">SafeSpend</string>
+    <string name="notification_listener_label">SafeSpend - Đọc biến động số dư cục bộ</string>
+    <string name="widget_name">Pin Tài Chính (SafeSpend)</string>
     <string name="widget_description">Hiển thị định mức chi tiêu an toàn hôm nay theo thời gian thực</string>
 </resources>
