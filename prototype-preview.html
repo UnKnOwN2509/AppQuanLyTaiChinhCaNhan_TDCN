@@ -311,15 +311,16 @@
         <select id="simSource">
           <option value="MB Bank">MB Bank</option>
           <option value="Vietcombank">Vietcombank</option>
+          <option value="VietinBank iPay">VietinBank iPay</option>
+          <option value="BIDV SmartBanking">BIDV SmartBanking</option>
           <option value="Techcombank">Techcombank</option>
           <option value="MoMo">MoMo</option>
-          <option value="Tiền mặt">Tiền mặt</option>
         </select>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <button class="btn btn-green" onclick="simCustomTx('INCOME')">+ Nhận tiền</button>
         <button class="btn btn-orange" onclick="simCustomTx('EXPENSE')">− Chi tiền</button>
-        <button class="btn btn-blue" onclick="triggerBankOpen('MB Bank')">Mở app Bank (QR)</button>
+        <button class="btn btn-blue" onclick="triggerBankOpen(document.getElementById('simSource').value)">Mở app Bank (QR)</button>
         <button class="btn btn-outline" onclick="simOverspend()">Chi vượt 150%</button>
         <button class="btn btn-blue" onclick="simMidnight()">Qua ngày mới (00:00)</button>
         <button class="btn btn-amber" onclick="simNextMonth()">Qua tháng mới (Refill)</button>
@@ -965,7 +966,7 @@ function render() {
       <div class="card">
         <div style="font-weight:800;font-size:13px;margin-bottom:8px;">Biến động thu chi cục bộ</div>
         <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px;">
-          <div class="summary-pill"><div style="font-size:10px;color:#64748b;">Tổng thu tự động</div><b style="font-size:12px;color:#16a34a;">+${fmt(totalIn)}</b></div>
+          <div class="summary-pill"><div style="font-size:10px;color:#64748b;">Tổng thu ghi nhận</div><b style="font-size:12px;color:#16a34a;">+${fmt(totalIn)}</b></div>
           <div class="summary-pill"><div style="font-size:10px;color:#64748b;">Tổng chi ghi nhận</div><b style="font-size:12px;color:#0f172a;">-${fmt(totalOut)}</b></div>
         </div>
         <div class="row">
@@ -1190,8 +1191,9 @@ function handlePauseCheckOnly() {
 function simOverspend() {
   ensureAppEntered();
   const s = snapshot();
+  const bank = document.getElementById('simSource').value;
   const amt = Math.round(Math.max(10000, s.todayAllowance) * 1.5);
-  applyTx('Techcombank', 'EXPENSE', amt, 'Liên hoan vượt 150% pin ngày');
+  applyTx(bank, 'EXPENSE', amt, `Chi tiêu qua ${bank}`);
 }
 
 function rolloverOneDayInternal() {

@@ -102,7 +102,7 @@ fun HistoryScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryPill(
-                            label = "Tổng thu tự động",
+                            label = "Tổng thu ghi nhận",
                             value = "+${BudgetCalculator.formatVnd(totalIncome)}",
                             color = SafeGreen,
                             modifier = Modifier.weight(1f)
