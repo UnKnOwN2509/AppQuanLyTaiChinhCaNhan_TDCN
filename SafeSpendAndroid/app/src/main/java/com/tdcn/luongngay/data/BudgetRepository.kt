@@ -237,19 +237,30 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 newDayOfMonth = nextDay,
                 savingsGoals = current.savingsGoals
             )
+            val streakNote = when {
+                current.budgetState.safeStreakDays > 0 && rolled.safeStreakDays == 0 ->
+                    " Chuỗi ${current.budgetState.safeStreakDays} ngày đã đặt lại về 0 do tiêu vượt quá ${BudgetCalculator.MAX_STREAK_GRACE_DAYS} ngày liên tiếp."
+                rolled.consecutiveOverspendDays == 1 ->
+                    " Chuỗi ${rolled.safeStreakDays} ngày đang tạm giữ: còn 1 ngày để cứu chuỗi!"
+                rolled.consecutiveOverspendDays >= BudgetCalculator.MAX_STREAK_GRACE_DAYS ->
+                    " Chuỗi ${rolled.safeStreakDays} ngày đang ở hạn chót: giữ an toàn hôm nay để cứu chuỗi!"
+                current.budgetState.consecutiveOverspendDays > 0 && rolled.consecutiveOverspendDays == 0 ->
+                    " Bạn đã cứu chuỗi thành công — Streak tăng lên ${rolled.safeStreakDays} ngày!"
+                else -> ""
+            }
             morningMsg = when {
                 nextDay == rolled.budgetRefillDay && rolled.pendingDebtVnd > 0L ->
-                    "Ngân sách tháng mới đã được nạp! Tháng trước bạn dư nợ ${BudgetCalculator.formatVnd(rolled.pendingDebtVnd)} — mở app để chọn có trừ vào tháng này không."
+                    "Ngân sách tháng mới đã được nạp! Tháng trước bạn dư nợ ${BudgetCalculator.formatVnd(rolled.pendingDebtVnd)} — mở app để chọn có trừ vào tháng này không.$streakNote"
                 nextDay == rolled.budgetRefillDay && rolled.carryOverVnd > 0L ->
-                    "Ngân sách tháng mới đã được nạp! Tiền dư tháng trước +${BudgetCalculator.formatVnd(rolled.carryOverVnd)} đã được cộng vào ngân sách."
+                    "Ngân sách tháng mới đã được nạp! Tiền dư tháng trước +${BudgetCalculator.formatVnd(rolled.carryOverVnd)} đã được cộng vào ngân sách.$streakNote"
                 nextDay == rolled.budgetRefillDay ->
-                    "Ngân sách tháng mới đã được nạp! Pin ngày hôm nay đã được nạp đầy."
+                    "Ngân sách tháng mới đã được nạp! Pin ngày hôm nay đã được nạp đầy.$streakNote"
                 rolled.lastRecalibrationDeltaVnd > 0L ->
                     "Hôm qua bạn đã tiêu vượt ${BudgetCalculator.formatVnd(rolled.lastRecalibrationDeltaVnd)}, " +
                         "SafeSpend đã chia đều mức điều chỉnh nhẹ ${BudgetCalculator.formatVnd(rolled.lastRecalibrationPerDayVnd)}/ngày " +
-                        "cho các ngày còn lại để bạn vẫn giữ được mục tiêu cuối tháng."
+                        "cho các ngày còn lại để bạn vẫn giữ được mục tiêu cuối tháng.$streakNote"
                 else ->
-                    "Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã được nạp đầy!"
+                    "Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã được nạp đầy!$streakNote"
             }
             current.copy(
                 budgetState = rolled,
@@ -339,6 +350,7 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 currentDayOfMonth = b.optInt("currentDayOfMonth", freshDefaults.currentDayOfMonth).coerceIn(1, 31),
                 totalDaysInMonth = 31,
                 safeStreakDays = b.optInt("safeStreakDays", 0),
+                consecutiveOverspendDays = b.optInt("consecutiveOverspendDays", 0).coerceAtLeast(0),
                 lastRecalibrationDeltaVnd = b.optLong("lastRecalibrationDeltaVnd", 0L),
                 lastRecalibrationPerDayVnd = b.optLong("lastRecalibrationPerDayVnd", 0L),
                 needsAllowanceSetupPrompt = false,
@@ -404,6 +416,7 @@ class BudgetRepository private constructor(private val appContext: Context) {
             put("currentDayOfMonth", b.currentDayOfMonth)
             put("totalDaysInMonth", b.totalDaysInMonth)
             put("safeStreakDays", b.safeStreakDays)
+            put("consecutiveOverspendDays", b.consecutiveOverspendDays)
             put("lastRecalibrationDeltaVnd", b.lastRecalibrationDeltaVnd)
             put("lastRecalibrationPerDayVnd", b.lastRecalibrationPerDayVnd)
             put("needsAllowanceSetupPrompt", false)

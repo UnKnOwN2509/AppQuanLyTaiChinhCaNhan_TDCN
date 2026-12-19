@@ -63,4 +63,16 @@
         android:progressTint="#16A34A"
         android:progressBackgroundTint="#E2E8F0" />
 
+    <TextView
+        android:id="@+id/widget_streak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="🔥 Streak an toàn: 0 ngày"
+        android:textColor="#16A34A"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
 </LinearLayout>

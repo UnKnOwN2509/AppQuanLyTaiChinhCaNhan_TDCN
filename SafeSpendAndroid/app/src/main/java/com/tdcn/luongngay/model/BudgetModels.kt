@@ -52,6 +52,7 @@ data class MonthBudgetState(
     val currentDayOfMonth: Int = 1,
     val totalDaysInMonth: Int = 31,
     val safeStreakDays: Int = 0,
+    val consecutiveOverspendDays: Int = 0,
     val lastRecalibrationDeltaVnd: Long = 0L,
     val lastRecalibrationPerDayVnd: Long = 0L,
     val needsAllowanceSetupPrompt: Boolean = false,
@@ -92,5 +93,8 @@ data class BudgetSnapshot(
     val totalSavingsReservedVnd: Long,
     val savingsShortfallVnd: Long,
     val isOverDailyLimit: Boolean,
-    val savingsAtRisk: Boolean
+    val savingsAtRisk: Boolean,
+    val streakAtRisk: Boolean,
+    val streakRescueDaysRemaining: Int,
+    val streakRescueMessage: String?
 )

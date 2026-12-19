@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 object BudgetCalculator {
 
     private const val MIN_SAFE_FLOOR_VND = 10_000L
+    const val MAX_STREAK_GRACE_DAYS = 2
 
     fun computeSnapshot(
         state: MonthBudgetState,
@@ -103,6 +104,25 @@ object BudgetCalculator {
             isInMonthlyDebt ||
             (totalSavingsReserved > 0L && burnRateWarning)
 
+        val overspendCount = state.consecutiveOverspendDays.coerceAtLeast(0)
+        val streakAtRisk = state.safeStreakDays > 0 && (overspendCount > 0 || isOverDailyLimit)
+        val (streakRescueDaysRemaining, streakRescueMessage) = if (!streakAtRisk) {
+            (if (state.safeStreakDays > 0) MAX_STREAK_GRACE_DAYS else 0) to null
+        } else {
+            when {
+                overspendCount == 0 && isOverDailyLimit ->
+                    2 to "Còn 2 ngày để cứu chuỗi ${state.safeStreakDays} ngày (giữ an toàn lại trước ngày vượt thứ 3)"
+                overspendCount == 1 && !isOverDailyLimit ->
+                    1 to "Còn 1 ngày để cứu chuỗi ${state.safeStreakDays} ngày — giữ an toàn hôm nay để bảo toàn chuỗi!"
+                overspendCount == 1 && isOverDailyLimit ->
+                    1 to "Còn 1 ngày để cứu chuỗi ${state.safeStreakDays} ngày (ngày mai là hạn chót!)"
+                overspendCount >= 2 && !isOverDailyLimit ->
+                    0 to "Hạn chót hôm nay! Giữ chi tiêu an toàn để cứu chuỗi ${state.safeStreakDays} ngày"
+                else ->
+                    -1 to "Đã vượt quá 2 ngày liên tiếp — chuỗi ${state.safeStreakDays} ngày sẽ đặt lại về 0 lúc 00:00!"
+            }
+        }
+
         return BudgetSnapshot(
             cycleBudgetVnd = cycleBudget,
             budgetAfterFixedVnd = budgetAfterFixed,
@@ -130,7 +150,10 @@ object BudgetCalculator {
             totalSavingsReservedVnd = totalSavingsReserved,
             savingsShortfallVnd = savingsShortfall,
             isOverDailyLimit = isOverDailyLimit,
-            savingsAtRisk = savingsAtRisk
+            savingsAtRisk = savingsAtRisk,
+            streakAtRisk = streakAtRisk,
+            streakRescueDaysRemaining = streakRescueDaysRemaining,
+            streakRescueMessage = streakRescueMessage
         )
     }
 
@@ -170,7 +193,18 @@ object BudgetCalculator {
 
         val beforeSnapshot = computeSnapshot(state, savingsGoals)
         val delta = max(0L, state.todayPersonalSpentVnd - beforeSnapshot.todayDailyAllowanceVnd)
-        val newStreak = if (delta == 0L) state.safeStreakDays + 1 else 0
+        val (newStreak, newConsecutiveOverspend) = if (delta == 0L) {
+            (state.safeStreakDays + 1) to 0
+        } else if (state.safeStreakDays <= 0) {
+            0 to 0
+        } else {
+            val nextOverspend = state.consecutiveOverspendDays.coerceAtLeast(0) + 1
+            if (nextOverspend <= MAX_STREAK_GRACE_DAYS) {
+                state.safeStreakDays to nextOverspend
+            } else {
+                0 to 0
+            }
+        }
 
         if (normalizedNewDay == refillDay) {
             val leftover = beforeSnapshot.netSpendableRemainingVnd
@@ -184,6 +218,7 @@ object BudgetCalculator {
                 pendingDebtVnd = debt,
                 currentDayOfMonth = normalizedNewDay,
                 safeStreakDays = newStreak,
+                consecutiveOverspendDays = newConsecutiveOverspend,
                 lastRecalibrationDeltaVnd = 0L,
                 lastRecalibrationPerDayVnd = 0L,
                 needsRefillConfirmPrompt = true
@@ -203,6 +238,7 @@ object BudgetCalculator {
             todayPersonalSpentVnd = 0L,
             currentDayOfMonth = normalizedNewDay,
             safeStreakDays = newStreak,
+            consecutiveOverspendDays = newConsecutiveOverspend,
             lastRecalibrationDeltaVnd = delta,
             lastRecalibrationPerDayVnd = perDayAdjustment
         )

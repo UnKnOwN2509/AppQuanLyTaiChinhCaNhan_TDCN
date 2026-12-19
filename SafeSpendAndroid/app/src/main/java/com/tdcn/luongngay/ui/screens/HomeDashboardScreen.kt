@@ -261,16 +261,34 @@ fun HomeDashboardScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFEFF6FF))
+                                .background(if (snapshot.streakAtRisk) SoftAlertOrangeBg else Color(0xFFEFF6FF))
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
                         ) {
                             Text(
-                                text = "Streak ${budget.safeStreakDays} ngày",
+                                text = "🔥 Streak ${budget.safeStreakDays} ngày",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryBlue,
+                                color = if (snapshot.streakAtRisk) SoftAlertOrange else PrimaryBlue,
                                 maxLines = 1,
                                 softWrap = false
+                            )
+                        }
+                    }
+
+                    snapshot.streakRescueMessage?.let { rescueMsg ->
+                        val isCritical = snapshot.streakRescueDaysRemaining <= 0
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isCritical) SoftAlertOrangeBg else CautionAmberBg)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "⚠️ $rescueMsg",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isCritical) SoftAlertOrange else CautionAmber
                             )
                         }
                     }

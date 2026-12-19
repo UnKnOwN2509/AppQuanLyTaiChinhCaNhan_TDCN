@@ -300,6 +300,7 @@
         <div class="progress-track" style="height:12px;">
           <div id="wBar" class="progress-fill" style="width:100%;background:#16a34a;"></div>
         </div>
+        <div id="wStreak" style="font-size:11px;font-weight:800;margin-top:8px;color:#16a34a;">🔥 Streak an toàn: 0 ngày</div>
       </div>
     </div>
 
@@ -329,6 +330,8 @@
   </div>
 
 <script>
+const MAX_STREAK_GRACE_DAYS = 2;
+
 function initialState() {
   return {
     tab: 0,
@@ -361,6 +364,7 @@ function initialState() {
     day: 17,
     cycleLength: 31,
     safeStreak: 0,
+    consecutiveOverspend: 0,
     monitorEnabled: true,
     postTxNotif: true,
     cooldownUntil: 0,
@@ -457,12 +461,36 @@ function snapshot() {
     : (totalSpent > 0 ? 100 : 0);
   const burnWarning = spentPct > timePct + 5 || netRemaining < 0 || isInMonthlyDebt;
 
+  const overspendCount = Math.max(0, state.consecutiveOverspend || 0);
+  const streakAtRisk = state.safeStreak > 0 && (overspendCount > 0 || isOverDaily);
+  let streakRescueDaysRemaining = state.safeStreak > 0 ? MAX_STREAK_GRACE_DAYS : 0;
+  let streakRescueMessage = null;
+  if (streakAtRisk) {
+    if (overspendCount === 0 && isOverDaily) {
+      streakRescueDaysRemaining = 2;
+      streakRescueMessage = `Còn 2 ngày để cứu chuỗi ${state.safeStreak} ngày (giữ an toàn lại trước ngày vượt thứ 3)`;
+    } else if (overspendCount === 1 && !isOverDaily) {
+      streakRescueDaysRemaining = 1;
+      streakRescueMessage = `Còn 1 ngày để cứu chuỗi ${state.safeStreak} ngày — giữ an toàn hôm nay để bảo toàn chuỗi!`;
+    } else if (overspendCount === 1 && isOverDaily) {
+      streakRescueDaysRemaining = 1;
+      streakRescueMessage = `Còn 1 ngày để cứu chuỗi ${state.safeStreak} ngày (ngày mai là hạn chót!)`;
+    } else if (overspendCount >= 2 && !isOverDaily) {
+      streakRescueDaysRemaining = 0;
+      streakRescueMessage = `Hạn chót hôm nay! Giữ chi tiêu an toàn để cứu chuỗi ${state.safeStreak} ngày`;
+    } else {
+      streakRescueDaysRemaining = -1;
+      streakRescueMessage = `Đã vượt quá 2 ngày liên tiếp — chuỗi ${state.safeStreak} ngày sẽ đặt lại về 0 lúc 00:00!`;
+    }
+  }
+
   return {
     cycleLength, refillDay, cycleElapsed, remDays,
     cycleBudget, budgetAfterFixed, suggested10, applied10, goalsTotal, totalReserved,
     pool, todayAllowance, todayRemaining, remPool, netRemaining, shortfall,
     monthlyDebt, isInMonthlyDebt,
-    pct, isOverDaily, level, color, bg, label, timePct, spentPct, burnWarning
+    pct, isOverDaily, level, color, bg, label, timePct, spentPct, burnWarning,
+    streakAtRisk, streakRescueDaysRemaining, streakRescueMessage
   };
 }
 
@@ -478,6 +506,28 @@ function updateWidget() {
     : (s.isOverDaily ? 'Tiêu nhanh hơn dự kiến • Vượt 100% pin ngày' : `Pin ngày: ${s.pct}%`);
   document.getElementById('wBar').style.width = s.pct + '%';
   document.getElementById('wBar').style.background = s.color;
+
+  const wStreak = document.getElementById('wStreak');
+  if (wStreak) {
+    if (s.streakAtRisk) {
+      if (s.streakRescueDaysRemaining === 2) {
+        wStreak.textContent = `🔥 Streak ${state.safeStreak} ngày • Còn 2 ngày cứu chuỗi`;
+        wStreak.style.color = '#d97706';
+      } else if (s.streakRescueDaysRemaining === 1) {
+        wStreak.textContent = `🔥 Streak ${state.safeStreak} ngày • Còn 1 ngày cứu chuỗi`;
+        wStreak.style.color = '#ea580c';
+      } else if (s.streakRescueDaysRemaining === 0) {
+        wStreak.textContent = `🔥 Streak ${state.safeStreak} ngày • Hạn chót cứu chuỗi!`;
+        wStreak.style.color = '#ea580c';
+      } else {
+        wStreak.textContent = `⚠️ Vượt >2 ngày • Chuỗi sẽ về 0 lúc 00:00`;
+        wStreak.style.color = '#ea580c';
+      }
+    } else {
+      wStreak.textContent = `🔥 Streak an toàn: ${state.safeStreak} ngày`;
+      wStreak.style.color = state.safeStreak > 0 ? '#16a34a' : '#1d4ed8';
+    }
+  }
 }
 
 function switchTab(idx, btn) {
@@ -773,8 +823,12 @@ function render() {
       <div class="card">
         <div class="row space-between" style="margin-bottom:6px;">
           <span class="badge" style="background:${s.bg};color:${s.color};">🔋 ${s.label}</span>
-          <span class="badge" style="background:#eff6ff;color:#1d4ed8;">Streak ${state.safeStreak} ngày</span>
+          <span class="badge" style="background:${s.streakAtRisk ? '#ffedd5' : '#eff6ff'};color:${s.streakAtRisk ? '#ea580c' : '#1d4ed8'};">🔥 Streak ${state.safeStreak} ngày</span>
         </div>
+        ${s.streakRescueMessage ? `
+          <div style="background:${s.streakRescueDaysRemaining <= 0 ? '#ffedd5' : '#fef3c7'};color:${s.streakRescueDaysRemaining <= 0 ? '#ea580c' : '#b45309'};border-radius:10px;padding:6px 10px;font-size:11px;font-weight:700;margin-bottom:6px;">
+            ⚠️ ${s.streakRescueMessage}
+          </div>` : ''}
 
         <div style="font-size:12px;color:#64748b;">Hôm nay bạn có thể tiêu an toàn:</div>
         <div style="font-size:28px;font-weight:900;color:${(s.todayRemaining >= 0 && !s.isInMonthlyDebt) ? '#0f172a' : s.color};margin:2px 0 8px;">
@@ -1143,11 +1197,43 @@ function simOverspend() {
 function rolloverOneDayInternal() {
   const s = snapshot();
   const delta = Math.max(0, state.todaySpent - s.todayAllowance);
-  const nextStreak = delta === 0 ? state.safeStreak + 1 : 0;
+  const prevStreak = state.safeStreak;
+  const prevOverspend = Math.max(0, state.consecutiveOverspend || 0);
+
+  let nextStreak;
+  let nextOverspend;
+  if (delta === 0) {
+    nextStreak = prevStreak + 1;
+    nextOverspend = 0;
+  } else if (prevStreak <= 0) {
+    nextStreak = 0;
+    nextOverspend = 0;
+  } else {
+    const candidate = prevOverspend + 1;
+    if (candidate <= MAX_STREAK_GRACE_DAYS) {
+      nextStreak = prevStreak;
+      nextOverspend = candidate;
+    } else {
+      nextStreak = 0;
+      nextOverspend = 0;
+    }
+  }
+
+  let streakNote = '';
+  if (prevStreak > 0 && nextStreak === 0) {
+    streakNote = ` Chuỗi ${prevStreak} ngày đã đặt lại về 0 do tiêu vượt quá ${MAX_STREAK_GRACE_DAYS} ngày liên tiếp.`;
+  } else if (nextOverspend === 1) {
+    streakNote = ` Chuỗi ${nextStreak} ngày đang tạm giữ: còn 1 ngày để cứu chuỗi!`;
+  } else if (nextOverspend >= MAX_STREAK_GRACE_DAYS) {
+    streakNote = ` Chuỗi ${nextStreak} ngày đang ở hạn chót: giữ an toàn hôm nay để cứu chuỗi!`;
+  } else if (prevOverspend > 0 && nextOverspend === 0) {
+    streakNote = ` Bạn đã cứu chuỗi thành công — Streak tăng lên ${nextStreak} ngày!`;
+  }
 
   const nextDay = state.day < state.cycleLength ? state.day + 1 : 1;
   state.day = nextDay;
   state.safeStreak = nextStreak;
+  state.consecutiveOverspend = nextOverspend;
 
   if (nextDay === s.refillDay) {
     const leftover = s.netRemaining;
@@ -1161,11 +1247,11 @@ function rolloverOneDayInternal() {
     state.refillConfirmPrompt = true;
 
     if (debt > 0) {
-      state.morningMsg = `Ngân sách tháng mới đã được nạp! Tháng trước bạn dư nợ ${fmt(debt)} — chọn ở thẻ trên xem có trừ vào tháng này không.`;
+      state.morningMsg = `Ngân sách tháng mới đã được nạp! Tháng trước bạn dư nợ ${fmt(debt)} — chọn ở thẻ trên xem có trừ vào tháng này không.${streakNote}`;
     } else if (carry > 0) {
-      state.morningMsg = `Ngân sách tháng mới đã được nạp! Tiền dư tháng trước +${fmt(carry)} đã được cộng vào ngân sách.`;
+      state.morningMsg = `Ngân sách tháng mới đã được nạp! Tiền dư tháng trước +${fmt(carry)} đã được cộng vào ngân sách.${streakNote}`;
     } else {
-      state.morningMsg = 'Ngân sách tháng mới đã được nạp! Pin ngày hôm nay đã được nạp đầy.';
+      state.morningMsg = `Ngân sách tháng mới đã được nạp! Pin ngày hôm nay đã được nạp đầy.${streakNote}`;
     }
     return true;
   } else {
@@ -1174,9 +1260,9 @@ function rolloverOneDayInternal() {
     const nextSnap = snapshot();
     if (delta > 0) {
       const perDay = Math.max(1000, Math.round(delta / nextSnap.remDays));
-      state.morningMsg = `Hôm qua bạn đã tiêu vượt ${fmt(delta)}, SafeSpend đã chia đều mức điều chỉnh nhẹ ${fmt(perDay)}/ngày cho ${nextSnap.remDays} ngày còn lại.`;
+      state.morningMsg = `Hôm qua bạn đã tiêu vượt ${fmt(delta)}, SafeSpend đã chia đều mức điều chỉnh nhẹ ${fmt(perDay)}/ngày cho ${nextSnap.remDays} ngày còn lại.${streakNote}`;
     } else {
-      state.morningMsg = 'Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã nạp đầy!';
+      state.morningMsg = `Chúc mừng! Hôm qua bạn giữ chi tiêu trong ngưỡng an toàn. Pin tài chính hôm nay đã nạp đầy!${streakNote}`;
     }
     return false;
   }
@@ -1215,6 +1301,7 @@ function simAdvance30Days() {
   state.refillConfirmPrompt = true;
 
   state.safeStreak += 30;
+  state.consecutiveOverspend = 0;
   state.morningMsg = debt > 0
     ? `Chu kỳ mới đã tự động nạp ngân sách! Tháng trước bạn dư nợ ${fmt(debt)} — chọn ở thẻ trên xem có trừ vào tháng này không.`
     : (carry > 0

@@ -56,6 +56,7 @@ class FinancialBatteryWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int
         ) {
             val uiState = BudgetRepository.getInstance(context).uiState.value
+            val budget = uiState.budgetState
             val snapshot = uiState.snapshot
             val views = RemoteViews(context.packageName, R.layout.widget_financial_battery)
 
@@ -92,6 +93,24 @@ class FinancialBatteryWidgetProvider : AppWidgetProvider() {
                     ColorStateList.valueOf(accentColor)
                 )
             }
+
+            val (streakText, streakColor) = if (snapshot.streakAtRisk) {
+                when {
+                    snapshot.streakRescueDaysRemaining == 2 ->
+                        "🔥 Streak ${budget.safeStreakDays} ngày • Còn 2 ngày cứu chuỗi" to Color.parseColor("#D97706")
+                    snapshot.streakRescueDaysRemaining == 1 ->
+                        "🔥 Streak ${budget.safeStreakDays} ngày • Còn 1 ngày cứu chuỗi" to Color.parseColor("#EA580C")
+                    snapshot.streakRescueDaysRemaining == 0 ->
+                        "🔥 Streak ${budget.safeStreakDays} ngày • Hạn chót cứu chuỗi!" to Color.parseColor("#EA580C")
+                    else ->
+                        "⚠️ Vượt >2 ngày • Chuỗi sẽ về 0 lúc 00:00" to Color.parseColor("#EA580C")
+                }
+            } else {
+                val safeColor = if (budget.safeStreakDays > 0) "#16A34A" else "#1D4ED8"
+                "🔥 Streak an toàn: ${budget.safeStreakDays} ngày" to Color.parseColor(safeColor)
+            }
+            views.setTextViewText(R.id.widget_streak, streakText)
+            views.setTextColor(R.id.widget_streak, streakColor)
 
             val launchIntent = PendingIntent.getActivity(
                 context,

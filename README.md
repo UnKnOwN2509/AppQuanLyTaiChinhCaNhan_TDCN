@@ -71,6 +71,7 @@ flowchart LR
 | Ngưỡng Pin **An toàn (Xanh)** | `> 50%` | `BudgetCalculator.kt` | Đánh dấu mức chi trong ngày còn dư dả (`BatteryLevel.SAFE`) |
 | Ngưỡng Pin **Cẩn trọng (Vàng)** / **Vượt ngưỡng (Cam/Đỏ)** | `20% – 50%` / `< 20%` hoặc âm, dư nợ | `BudgetCalculator.kt` | Cảnh báo trực quan trên App, Widget và thẻ nhắc (`CAUTION` / `OVER_LIMIT`) |
 | `MIN_SAFE_FLOOR_VND` | `10.000đ` | `BudgetCalculator.kt` | Sàn định mức ngày tối thiểu khi quỹ còn dương (tránh về `0đ` gây bỏ app) |
+| `MAX_STREAK_GRACE_DAYS` | `2 ngày` | `BudgetCalculator.kt` | Số ngày tiêu vượt liên tiếp tối đa được phép giữ chuỗi trước khi đặt lại Streak về `0` |
 | Ngưỡng cảnh báo **Burn-rate** | `budgetSpentPct > timeElapsedPct + 5%` | `BudgetCalculator.kt` | Phát hiện sớm tốc độ tiêu vượt quá tiến độ thời gian của chu kỳ |
 | Ngày nạp ngân sách (`budgetRefillDay`) & chu kỳ | Ngày `1` (`1–31`), `cycleLengthDays = 31` | `BudgetModels.kt` / `BudgetCalculator.kt` | Tính chính xác ngày đã trôi qua, số ngày còn lại và thời điểm reset chu kỳ |
 | Tỷ lệ gợi ý tiết kiệm | `10%` quỹ chu kỳ | `BudgetCalculator.kt` | Trích tự động `10%` từ tổng ngân sách chu kỳ khi người dùng bật công tắc |
@@ -105,10 +106,13 @@ flowchart TD
 flowchart TD
     A["Kích hoạt 00:05 hằng ngày<br/>(MidnightRecalibrationWorker)"] --> B["Tính beforeSnapshot &<br/>Delta = max(0, đã tiêu hôm nay − định mức hôm nay)"]
     B --> C{"Delta == 0?"}
-    C -- "Có (An toàn)" --> C1["safeStreakDays += 1"]
-    C -- "Không (Vượt mức)" --> C2["safeStreakDays = 0"]
+    C -- "Có (An toàn)" --> C1["safeStreakDays += 1<br/>consecutiveOverspendDays = 0 (cứu chuỗi)"]
+    C -- "Không (Vượt mức)" --> C2{"consecutiveOverspendDays + 1<br/><= 2 (MAX_STREAK_GRACE_DAYS)?"}
+    C2 -- "Có (<= 2 ngày)" --> C3["Đóng băng safeStreakDays<br/>tăng consecutiveOverspendDays & nhắc cứu chuỗi"]
+    C2 -- "Không (> 2 ngày)" --> C4["Đặt lại safeStreakDays = 0<br/>consecutiveOverspendDays = 0"]
     C1 --> D{"Ngày mới == budgetRefillDay?"}
-    C2 --> D
+    C3 --> D
+    C4 --> D
     D -- "Có (Sang kỳ mới)" --> E["leftover = netSpendableRemainingVnd<br/>carryOverVnd = max(0, leftover)<br/>pendingDebtVnd = monthlyDebtVnd"]
     E --> F["Reset chi kỳ cũ về 0đ,<br/>bật needsRefillConfirmPrompt = true"]
     D -- "Không (Trong kỳ)" --> G["Cộng chi hôm nay vào priorDaysPersonalSpentVnd,<br/>reset todayPersonalSpentVnd = 0đ"]
@@ -134,25 +138,25 @@ flowchart TD
 
 ### 5.1 Kết quả chạy Unit Test tự động (`BudgetAndParserTest.kt`)
 
-Kết quả đo trực tiếp từ lệnh `.\gradlew.bat clean testDebugUnitTest assembleRelease --offline` (Gradle 9.6.0, JDK 21): **15/15 test case ĐẠT (0 lỗi, 0 bỏ qua, tổng thời gian chạy `0.183s`)**; build thành công bản cài đặt [`releases/SafeSpend.apk`](releases/SafeSpend.apk) (`2.309.284` bytes ≈ `2.20 MB`).
+Kết quả đo trực tiếp từ lệnh `.\gradlew.bat clean testDebugUnitTest assembleRelease --offline` (Gradle 9.6.0, JDK 21): **15/15 test case ĐẠT (0 lỗi, 0 bỏ qua, tổng thời gian chạy `0.179s`)**; build thành công bản cài đặt [`releases/SafeSpend.apk`](releases/SafeSpend.apk) (`2.309.416` bytes ≈ `2.20 MB`).
 
 | Test Case | Mã yêu cầu | Hàm test & Nội dung kiểm chứng | Kết quả đo được | Đánh giá |
 | :--- | :--- | :--- | :--- | :--- |
-| `TC-1` | `FR1`, `NFR1` | `testTwentyNotificationSamples_100PercentAccuracy`: 20 mẫu (10 giao dịch thật 6 ngân hàng/ví + 10 tin OTP/quảng cáo/chat) | `10/10` giao dịch đúng, `10/10` chặn nhiễu (`0.093s`) | **ĐẠT** |
+| `TC-1` | `FR1`, `NFR1` | `testTwentyNotificationSamples_100PercentAccuracy`: 20 mẫu (10 giao dịch thật 6 ngân hàng/ví + 10 tin OTP/quảng cáo/chat) | `10/10` giao dịch đúng, `10/10` chặn nhiễu (`0.104s`) | **ĐẠT** |
 | `TC-2` | `FR1`, `NFR1` | `testVietnameseBankFormats_UppercaseVndAndFillerWordsAndTrailingPromo`: nhận `45.000Đ`, `-35.000 VNĐ` có từ đệm/quảng cáo đuôi và thu `120.000 VNĐ` | Đúng số tiền & loại `EXPENSE`/`INCOME` cả 3 mẫu (`0.003s`) | **ĐẠT** |
 | `TC-3` | `FR1` | `testIncome_AutoAddsToCurrentCycleBudgetAndSavings`: cộng thu nhập `+1.000.000đ` vào ngân sách kỳ hiện tại | `cycleExtraIncomeVnd = 1.000.000đ`, `cycleBudget = 5.000.000đ`, gợi ý `10% = 500.000đ` (`0.001s`) | **ĐẠT** |
 | `TC-4` | `FR2` | `testFinancialBatteryThresholds_SafeCautionOverLimit`: kiểm tra 3 ngưỡng Pin tại `0đ`, `55.000đ`, `80.000đ` trên định mức `90.000đ` | `SAFE` → `CAUTION` → `OVER_LIMIT` (`0.001s`) | **ĐẠT** |
-| `TC-5` | `FR2` | `testMidMonthPriorSpent_DeductedForBurnRateAndDailyAllowance`: bắt đầu giữa tháng (ngày `16/31`) với khoản đã chi `1.500.000đ` | Quỹ còn `1.600.000đ`, định mức ngày `100.000đ`, `budgetSpentPercent = 48%` (`0.001s`) | **ĐẠT** |
-| `TC-6` | `FR2` | `testTenPercentSavingsAndGoals_DeductedFromPoolAndBurnRate`: bật/tắt trích `10%` và cộng `SavingsGoal(400.000đ)` (mở sẵn 100% miễn phí), tính `savingsShortfallVnd` | Tính đúng quỹ `3.500.000 → 3.000.000 → 2.600.000đ` & thiếu hụt `200.000đ` (`0.002s`) | **ĐẠT** |
-| `TC-7` | `FR2` | `testRefillDayCycle31Days_ElapsedRemainingAndRefillReset`: tính ngày đã qua / còn lại theo `budgetRefillDay` (cùng tháng, vắt sang tháng sau) và reset đúng ngày nạp | `13/19` ngày, `12/20` ngày, reset chi về `0đ` đúng ngày `5` (`< 0.001s`) | **ĐẠT** |
-| `TC-8` | `FR3` | `testOver100PercentDailyBattery_ShowsSavingsWarningInPauseAndPostTx`: thông điệp Khoảng dừng & thông báo sau giao dịch khi vượt `100%` pin ngày và khi an toàn | Hiển thị đúng cảnh báo vượt `100%` & phản hồi `Đã trừ -50.000đ` / `Pin ngày còn` (`0.002s`) | **ĐẠT** |
-| `TC-9` | `FR3` | `testMonthlyDebt_PercentAbove100AndDebtMessage`: chi vượt `100%` quỹ sau chi cố định (`125%`, dư nợ `500.000đ`) | `budgetSpentPercent = 125%`, `monthlyDebtVnd = 500.000đ`, thông điệp báo dư nợ (`0.026s`) | **ĐẠT** |
+| `TC-5` | `FR2` | `testMidMonthPriorSpent_DeductedForBurnRateAndDailyAllowance`: bắt đầu giữa tháng (ngày `16/31`) với khoản đã chi `1.500.000đ` | Quỹ còn `1.600.000đ`, định mức ngày `100.000đ`, `budgetSpentPercent = 48%` (`< 0.001s`) | **ĐẠT** |
+| `TC-6` | `FR2` | `testTenPercentSavingsAndGoals_DeductedFromPoolAndBurnRate`: bật/tắt trích `10%` và cộng `SavingsGoal(400.000đ)` (mở sẵn 100% miễn phí), tính `savingsShortfallVnd` | Tính đúng quỹ `3.500.000 → 3.000.000 → 2.600.000đ` & thiếu hụt `200.000đ` (`0.001s`) | **ĐẠT** |
+| `TC-7` | `FR2` | `testRefillDayCycle31Days_ElapsedRemainingAndRefillReset`: tính ngày đã qua / còn lại theo `budgetRefillDay` (cùng tháng, vắt sang tháng sau) và reset đúng ngày nạp | `13/19` ngày, `12/20` ngày, reset chi về `0đ` đúng ngày `5` (`0.001s`) | **ĐẠT** |
+| `TC-8` | `FR3` | `testOver100PercentDailyBattery_ShowsSavingsWarningInPauseAndPostTx`: thông điệp Khoảng dừng & thông báo sau giao dịch khi vượt `100%` pin ngày và khi an toàn | Hiển thị đúng cảnh báo vượt `100%` & phản hồi `Đã trừ -50.000đ` / `Pin ngày còn` (`0.001s`) | **ĐẠT** |
+| `TC-9` | `FR3` | `testMonthlyDebt_PercentAbove100AndDebtMessage`: chi vượt `100%` quỹ sau chi cố định (`125%`, dư nợ `500.000đ`) | `budgetSpentPercent = 125%`, `monthlyDebtVnd = 500.000đ`, thông điệp báo dư nợ (`0.007s`) | **ĐẠT** |
 | `TC-10` | `FR4` | `testOverspend150Percent_RolloverKeepsNextDayPositive`: chi vượt `150%` (`135.000đ / 90.000đ`) và qua ngày `00:00` | `Delta = 45.000đ`, `perDayAdjustment > 0`, định mức ngày mới `>= 10.000đ` (`0.001s`) | **ĐẠT** |
-| `TC-11` | `FR4` | `testRefill_CarriesLeftoverAndFlagsDebt`: chuyển chu kỳ mới mang tiền dư `900.000đ` (Case A) hoặc gắn cờ dư nợ `500.000đ` (Case B) và bật nhắc xác nhận đầu kỳ | Đúng `carryOverVnd = 900.000đ`, `pendingDebtVnd = 500.000đ`, `needsRefillConfirmPrompt = true` (`0.007s`) | **ĐẠT** |
-| `TC-12` | `FR4` | `testSafeStreak_IncrementsOnSafeDayAndResetsOnOverspend`: đếm chuỗi ngày chi tiêu an toàn tăng khi an toàn và về `0` khi vượt mức | Streak `3 → 4 → 0` (`< 0.001s`) | **ĐẠT** |
-| `TC-13` | `NFR1` | `testTrailingBalanceStripped_AndTwentySamplesUnder500ms`: cắt đuôi `So du:`/`SD:` trên thông báo VCB & MB Bank và đo thời gian lọc toàn bộ 20 mẫu | Đúng `42.000đ` & `65.000đ`, tổng thời gian 20 mẫu `< 500 ms` (`0.015s`) | **ĐẠT** |
-| `TC-14` | `NFR3` | `testFormatDigitsWithDots`: định dạng số tiền có dấu chấm phân cách nghìn khi nhập liệu (`VndMoneyField`) | `""`, `"0"`, `"500"`, `"1.500"`, `"1.500.000"`, `"100.000.000"` (`< 0.001s`) | **ĐẠT** |
-| `TC-15` | `FR3`, `FR4` | `testPostIncomeNotification_AndDepletedPoolSafety`: thông báo sau giao dịch thu nhập `+500.000đ` và trạng thái an toàn khi chi cố định >= trợ cấp (cạn quỹ) | Hiện `Đã cộng +500.000đ` & `Pin ngày còn`; khi cạn quỹ trả `0đ`, `0%`, qua ngày không crash (`0.01s`) | **ĐẠT** |
+| `TC-11` | `FR4` | `testRefill_CarriesLeftoverAndFlagsDebt`: chuyển chu kỳ mới mang tiền dư `900.000đ` (Case A) hoặc gắn cờ dư nợ `500.000đ` (Case B) và bật nhắc xác nhận đầu kỳ | Đúng `carryOverVnd = 900.000đ`, `pendingDebtVnd = 500.000đ`, `needsRefillConfirmPrompt = true` (`0.011s`) | **ĐẠT** |
+| `TC-12` | `FR4` | `testSafeStreak_IncrementsOnSafeDayAndResetsOnOverspend`: đếm Streak an toàn, đóng băng 2 ngày vượt liên tiếp kèm `"Còn 2/1 ngày để cứu chuỗi"`, cứu chuỗi ở ngày 3 an toàn (`4 → 5`) và reset về `0` khi vượt quá 2 ngày | Đúng cả nhánh cứu chuỗi (`4 → 5`) và nhánh reset (`4 → 0`) (`0.006s`) | **ĐẠT** |
+| `TC-13` | `NFR1` | `testTrailingBalanceStripped_AndTwentySamplesUnder500ms`: cắt đuôi `So du:`/`SD:` trên thông báo VCB & MB Bank và đo thời gian lọc toàn bộ 20 mẫu | Đúng `42.000đ` & `65.000đ`, tổng thời gian 20 mẫu `< 500 ms` (`0.012s`) | **ĐẠT** |
+| `TC-14` | `NFR3` | `testFormatDigitsWithDots`: định dạng số tiền có dấu chấm phân cách nghìn khi nhập liệu (`VndMoneyField`) | `""`, `"0"`, `"500"`, `"1.500"`, `"1.500.000"`, `"100.000.000"` (`0.001s`) | **ĐẠT** |
+| `TC-15` | `FR3`, `FR4` | `testPostIncomeNotification_AndDepletedPoolSafety`: thông báo sau giao dịch thu nhập `+500.000đ` và trạng thái an toàn khi chi cố định >= trợ cấp (cạn quỹ) | Hiện `Đã cộng +500.000đ` & `Pin ngày còn`; khi cạn quỹ trả `0đ`, `0%`, qua ngày không crash (`0.007s`) | **ĐẠT** |
 
 > *Nguồn số liệu:* Trích nguyên văn từ báo cáo JUnit XML (`SafeSpendAndroid/app/build/test-results/testDebugUnitTest/TEST-com.tdcn.luongngay.BudgetAndParserTest.xml`).
 
@@ -186,7 +190,10 @@ Kết quả đo trực tiếp từ lệnh `.\gradlew.bat clean testDebugUnitTest
    - **REVISE:** Bổ sung `VndMoneyField` tự thêm dấu chấm nghìn, gộp 1 ô chi phí cố định, cho phép chọn ngày nạp ngân sách (`budgetRefillDay`) & nhập số tiền đã chi khi bắt đầu giữa tháng, tự động cộng thu nhập vào quỹ kỳ hiện tại, thêm thông báo cập nhật sau giao dịch (`safespend_tx_update_v1`), thêm tab **Lịch sử** hỗ trợ ghi tay tiền mặt và tự động chuyển tiền dư / cảnh báo dư nợ sang chu kỳ mới.
 6. **Vòng lặp 6 (Chuẩn hóa theo Rubric 4.2 — Gỡ bỏ khóa tính năng & bổ sung đo trễ thực tế):**
    - **CHECK:** Sau khi rà soát theo đặc tả môn học (`0đ`, không mô hình thu phí), phát hiện bản ported trước đó còn khóa các tính năng cốt lõi của **FR2** (Burn-rate, Home Widget, trích tiết kiệm `10%`, Hũ mục tiêu, Xuất CSV) sau 3 bậc khóa và còn 2 bài test kiểm tra phân quyền gói không gắn với yêu cầu `FR1–FR4`.
-   - **REVISE:** Gỡ bỏ hoàn toàn tab khóa tính năng và cơ chế phân bậc trả phí trên cả ứng dụng Android lẫn `prototype-preview.html` (mở sẵn **100% tính năng miễn phí**, tinh gọn thanh điều hướng còn **3 tab: `Tổng quan` | `Lịch sử` | `Cài đặt`**); bổ sung bộ đếm `System.nanoTime()` in trực tiếp độ trễ `ms` (Thẻ nhắc & Widget) dưới nút **`Thử hiện thẻ nhắc ngay`** trong tab **Cài đặt**; thay 2 bài test ngoài đặc tả bằng `TC-13` (`NFR1` cắt `So du:`/`SD:` & `< 500 ms`) và `TC-15` (`FR3`/`FR4` thông báo sau thu nhập & cạn quỹ an toàn), giữ **15/15 test ĐẠT (`0.183s`)** và xuất [`releases/SafeSpend.apk`](releases/SafeSpend.apk) (**`2.309.284` bytes ≈ `2.20 MB`**).
+   - **REVISE:** Gỡ bỏ hoàn toàn tab khóa tính năng và cơ chế phân bậc trả phí trên cả ứng dụng Android lẫn `prototype-preview.html` (mở sẵn **100% tính năng miễn phí**, tinh gọn thanh điều hướng còn **3 tab: `Tổng quan` | `Lịch sử` | `Cài đặt`**); bổ sung bộ đếm `System.nanoTime()` in trực tiếp độ trễ `ms` (Thẻ nhắc & Widget) dưới nút **`Thử hiện thẻ nhắc ngay`** trong tab **Cài đặt**; thay 2 bài test ngoài đặc tả bằng `TC-13` (`NFR1` cắt `So du:`/`SD:` & `< 500 ms`) và `TC-15` (`FR3`/`FR4` thông báo sau thu nhập & cạn quỹ an toàn), giữ **15/15 test ĐẠT**.
+7. **Vòng lặp 7 (Phản hồi kiểm thử `prototype-preview.html` — Cơ chế cứu chuỗi Streak 2 ngày & Hiện Streak trên Widget):**
+   - **CHECK:** Khi thử chi vượt trong ngày trên `prototype-preview.html`, chuỗi Streak không đổi ngay mà cũng không có cảnh báo nguy cơ mất chuỗi; mặt khác quy tắc cũ reset thẳng về `0` sau 1 ngày vượt quá khắt khe khi sinh viên có việc gấp, và Widget màn hình chính chưa hiển thị Streak để tạo động lực chi tiêu an toàn.
+   - **REVISE:** Thêm `consecutiveOverspendDays` và `MAX_STREAK_GRACE_DAYS = 2` đồng bộ 1:1 giữa Android và `prototype-preview.html`: cho phép đóng băng chuỗi tối đa **2 ngày vượt liên tiếp** (hiển thị hộp cảnh báo **`Còn 2 / 1 ngày để cứu chuỗi`** / **`Hạn chót hôm nay!`** trong app, cứu thành công nếu ngày 3 an toàn, đặt lại về `0` khi vượt quá 2 ngày); đồng thời thêm dòng **`🔥 Streak`** lên `widget_financial_battery.xml` & `FinancialBatteryWidgetProvider.kt` (cùng khung Widget trên prototype). Mở rộng `TC-12` kiểm chứng đủ 2 nhánh cứu chuỗi & reset, kết quả **15/15 test ĐẠT (`0.179s`)**, APK [`releases/SafeSpend.apk`](releases/SafeSpend.apk) (`2.309.416` bytes ≈ `2.20 MB`).
 
 ### 5.4 Hạn chế còn tồn tại & Hướng cải tiến tiếp theo
 1. **Phụ thuộc chính sách nền của từng hãng Android:** Trên các dòng máy tùy biến sâu (vivo, Xiaomi, OPPO), nếu người dùng bỏ qua quyền *Không tối ưu hóa pin* hoặc *Cho phép cài đặt bị hạn chế* (Android 13–15), dịch vụ nền có thể bị tắt sau thời gian dài. *Hướng cải tiến:* bổ sung hướng dẫn minh họa theo từng hãng máy ngay trong tab **Cài đặt**.

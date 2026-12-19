@@ -151,12 +151,51 @@ class BudgetAndParserTest {
         )
         val afterSafeDay = BudgetCalculator.rolloverToNewDay(base, newDayOfMonth = 2)
         assertEquals(4, afterSafeDay.safeStreakDays)
+        assertEquals(0, afterSafeDay.consecutiveOverspendDays)
+        assertFalse(BudgetCalculator.computeSnapshot(afterSafeDay).streakAtRisk)
 
-        val afterOverspendDay = BudgetCalculator.rolloverToNewDay(
-            afterSafeDay.copy(todayPersonalSpentVnd = 200_000L),
-            newDayOfMonth = 3
+        // Day 1 overspend in-day: warning "Còn 2 ngày để cứu chuỗi"
+        val day1Overspend = afterSafeDay.copy(todayPersonalSpentVnd = 200_000L)
+        val day1Snap = BudgetCalculator.computeSnapshot(day1Overspend)
+        assertTrue(day1Snap.streakAtRisk)
+        assertEquals(2, day1Snap.streakRescueDaysRemaining)
+        assertTrue(day1Snap.streakRescueMessage!!.contains("Còn 2 ngày để cứu chuỗi"))
+
+        // After Day 1 rollover: streak frozen at 4, consecutiveOverspend = 1
+        val afterOverspend1 = BudgetCalculator.rolloverToNewDay(day1Overspend, newDayOfMonth = 3)
+        assertEquals(4, afterOverspend1.safeStreakDays)
+        assertEquals(1, afterOverspend1.consecutiveOverspendDays)
+        val afterOverspend1Snap = BudgetCalculator.computeSnapshot(afterOverspend1)
+        assertTrue(afterOverspend1Snap.streakAtRisk)
+        assertEquals(1, afterOverspend1Snap.streakRescueDaysRemaining)
+        assertTrue(afterOverspend1Snap.streakRescueMessage!!.contains("Còn 1 ngày để cứu chuỗi"))
+
+        // After Day 2 overspend rollover: streak still frozen at 4, consecutiveOverspend = 2 (final rescue day)
+        val afterOverspend2 = BudgetCalculator.rolloverToNewDay(
+            afterOverspend1.copy(todayPersonalSpentVnd = 200_000L),
+            newDayOfMonth = 4
         )
-        assertEquals(0, afterOverspendDay.safeStreakDays)
+        assertEquals(4, afterOverspend2.safeStreakDays)
+        assertEquals(2, afterOverspend2.consecutiveOverspendDays)
+        val afterOverspend2Snap = BudgetCalculator.computeSnapshot(afterOverspend2)
+        assertTrue(afterOverspend2Snap.streakAtRisk)
+        assertEquals(0, afterOverspend2Snap.streakRescueDaysRemaining)
+
+        // Rescue path: safe spend on Day 3 restores counter and increments streak to 5
+        val rescued = BudgetCalculator.rolloverToNewDay(
+            afterOverspend2.copy(todayPersonalSpentVnd = 20_000L),
+            newDayOfMonth = 5
+        )
+        assertEquals(5, rescued.safeStreakDays)
+        assertEquals(0, rescued.consecutiveOverspendDays)
+
+        // Reset path: overspending on Day 3 (>2 consecutive days) shows -1 warning and resets streak to 0
+        val day3Overspend = afterOverspend2.copy(todayPersonalSpentVnd = 200_000L)
+        val day3Snap = BudgetCalculator.computeSnapshot(day3Overspend)
+        assertEquals(-1, day3Snap.streakRescueDaysRemaining)
+        val resetAfter3 = BudgetCalculator.rolloverToNewDay(day3Overspend, newDayOfMonth = 5)
+        assertEquals(0, resetAfter3.safeStreakDays)
+        assertEquals(0, resetAfter3.consecutiveOverspendDays)
     }
 
     @Test
