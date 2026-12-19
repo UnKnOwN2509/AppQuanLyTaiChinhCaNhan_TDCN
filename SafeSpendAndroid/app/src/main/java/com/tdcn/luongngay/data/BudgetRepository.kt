@@ -9,7 +9,6 @@ import com.tdcn.luongngay.model.BankAppConfig
 import com.tdcn.luongngay.model.BudgetSnapshot
 import com.tdcn.luongngay.model.MonthBudgetState
 import com.tdcn.luongngay.model.SavingsGoal
-import com.tdcn.luongngay.model.SubscriptionTier
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionStatus
 import com.tdcn.luongngay.model.TransactionType
@@ -144,17 +143,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
         }
     }
 
-    fun setSubscriptionTier(tier: SubscriptionTier) {
-        updateState { current ->
-            current.copy(
-                budgetState = current.budgetState.copy(
-                    subscriptionTier = tier,
-                    plusTrialDaysRemaining = if (tier != SubscriptionTier.FREE) 0 else current.budgetState.plusTrialDaysRemaining
-                )
-            )
-        }
-    }
-
     fun activateCooldown(minutes: Int = 10) {
         val until = System.currentTimeMillis() + minutes * 60_000L
         updateState { current ->
@@ -250,7 +238,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 savingsGoals = current.savingsGoals
             )
             morningMsg = when {
-                !rolled.lastRewardMessage.isNullOrBlank() -> rolled.lastRewardMessage
                 nextDay == rolled.budgetRefillDay && rolled.pendingDebtVnd > 0L ->
                     "Ngân sách tháng mới đã được nạp! Tháng trước bạn dư nợ ${BudgetCalculator.formatVnd(rolled.pendingDebtVnd)} — mở app để chọn có trừ vào tháng này không."
                 nextDay == rolled.budgetRefillDay && rolled.carryOverVnd > 0L ->
@@ -295,14 +282,8 @@ class BudgetRepository private constructor(private val appContext: Context) {
         val b = state.budgetState
         val snap = state.snapshot
         val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-        val tierLabel = if (b.isPlusTrialActive) {
-            "${b.effectiveTier.displayName} (Thưởng Streak - còn ${b.plusTrialDaysRemaining} ngày)"
-        } else {
-            b.effectiveTier.displayName
-        }
         return buildString {
             appendLine("SafeSpend - Báo cáo chi tiêu cá nhân (Xuất cục bộ)")
-            appendLine("Gói hiện tại,$tierLabel")
             appendLine("Ngân sách tháng gốc,${b.monthlyAllowanceVnd}")
             appendLine("Thu nhập thêm tháng này,${b.cycleExtraIncomeVnd}")
             appendLine("Tiền dư chuyển sang,${b.carryOverVnd}")
@@ -335,8 +316,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
             val root = JSONObject(raw)
             val b = root.getJSONObject("budget")
             val freshDefaults = defaultFreshBudgetState()
-            val tierName = b.optString("subscriptionTier", SubscriptionTier.FREE.name)
-            val parsedTier = runCatching { SubscriptionTier.valueOf(tierName) }.getOrDefault(SubscriptionTier.FREE)
 
             val loadedFixedCosts = if (b.has("fixedCostsVnd")) {
                 b.optLong("fixedCostsVnd", freshDefaults.fixedCostsVnd)
@@ -360,8 +339,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 currentDayOfMonth = b.optInt("currentDayOfMonth", freshDefaults.currentDayOfMonth).coerceIn(1, 31),
                 totalDaysInMonth = 31,
                 safeStreakDays = b.optInt("safeStreakDays", 0),
-                plusTrialDaysRemaining = b.optInt("plusTrialDaysRemaining", 0).coerceAtLeast(0),
-                lastRewardMessage = b.optString("lastRewardMessage", "").ifBlank { null },
                 lastRecalibrationDeltaVnd = b.optLong("lastRecalibrationDeltaVnd", 0L),
                 lastRecalibrationPerDayVnd = b.optLong("lastRecalibrationPerDayVnd", 0L),
                 needsAllowanceSetupPrompt = false,
@@ -369,8 +346,7 @@ class BudgetRepository private constructor(private val appContext: Context) {
                 cooldownUntilMillis = b.optLong("cooldownUntilMillis", 0L),
                 onboardingCompleted = b.optBoolean("onboardingCompleted", false),
                 monitorEnabled = b.optBoolean("monitorEnabled", true),
-                postTransactionNotifEnabled = b.optBoolean("postTransactionNotifEnabled", true),
-                subscriptionTier = parsedTier
+                postTransactionNotifEnabled = b.optBoolean("postTransactionNotifEnabled", true)
             )
 
             val txArr = root.optJSONArray("transactions") ?: JSONArray()
@@ -428,10 +404,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
             put("currentDayOfMonth", b.currentDayOfMonth)
             put("totalDaysInMonth", b.totalDaysInMonth)
             put("safeStreakDays", b.safeStreakDays)
-            put("plusTrialDaysRemaining", b.plusTrialDaysRemaining)
-            if (b.lastRewardMessage != null) {
-                put("lastRewardMessage", b.lastRewardMessage)
-            }
             put("lastRecalibrationDeltaVnd", b.lastRecalibrationDeltaVnd)
             put("lastRecalibrationPerDayVnd", b.lastRecalibrationPerDayVnd)
             put("needsAllowanceSetupPrompt", false)
@@ -440,7 +412,6 @@ class BudgetRepository private constructor(private val appContext: Context) {
             put("onboardingCompleted", b.onboardingCompleted)
             put("monitorEnabled", b.monitorEnabled)
             put("postTransactionNotifEnabled", b.postTransactionNotifEnabled)
-            put("subscriptionTier", b.subscriptionTier.name)
         })
         root.put("transactions", JSONArray().apply {
             state.transactions.take(100).forEach { tx ->

@@ -75,11 +75,12 @@ fun SettingsScreen(
     onRequestFloatingNotifSettings: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestBatteryOptimization: () -> Unit,
-    onPreviewHeadsUp: () -> Unit,
+    onPreviewHeadsUp: () -> Pair<Long, Long>,
     onOpenPermissionsSetup: () -> Unit,
     onResetAllData: () -> Unit
 ) {
     var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var lastLatencyText by remember { mutableStateOf<String?>(null) }
 
     val now = System.currentTimeMillis()
     val cooldownRemainingMin = ((uiState.budgetState.cooldownUntilMillis - now) / 60_000L).coerceAtLeast(0L)
@@ -193,7 +194,10 @@ fun SettingsScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = onPreviewHeadsUp,
+                            onClick = {
+                                val (pauseMs, widgetMs) = onPreviewHeadsUp()
+                                lastLatencyText = "Đo thực tế trên máy: Thẻ nhắc ${pauseMs} ms • Cập nhật Widget ${widgetMs} ms"
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = SafeGreen),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -206,6 +210,23 @@ fun SettingsScreen(
                             ) {
                                 Text("Khởi động dịch vụ", style = MaterialTheme.typography.labelSmall)
                             }
+                        }
+                    }
+
+                    lastLatencyText?.let { latencySummary ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SafeGreenBg)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = latencySummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SafeGreen
+                            )
                         }
                     }
                 }
@@ -388,7 +409,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "Xóa sạch lịch sử giao dịch, hũ tiết kiệm, đưa gói về Free và quay lại màn hình thiết lập ban đầu như lúc vừa mới tải app.",
+                        text = "Xóa sạch lịch sử giao dịch, hũ tiết kiệm và quay lại màn hình thiết lập ban đầu như lúc vừa mới tải app.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextDark
                     )
@@ -413,7 +434,7 @@ fun SettingsScreen(
             title = { Text("Xác nhận đặt lại SafeSpend?") },
             text = {
                 Text(
-                    "Toàn bộ lịch sử thu/chi, hũ tiết kiệm, cấu hình ngân sách và trạng thái gói Plus/Pro sẽ bị xóa sạch để đưa ứng dụng về trạng thái mới cài đặt. Bạn chắc chắn muốn tiếp tục?"
+                    "Toàn bộ lịch sử thu/chi, hũ tiết kiệm và cấu hình ngân sách sẽ bị xóa sạch để đưa ứng dụng về trạng thái mới cài đặt. Bạn chắc chắn muốn tiếp tục?"
                 )
             },
             confirmButton = {

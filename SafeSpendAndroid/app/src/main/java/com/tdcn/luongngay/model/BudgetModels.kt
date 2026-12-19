@@ -15,18 +15,6 @@ enum class BatteryLevel {
     OVER_LIMIT  // < 20% hoac vuot muc / du no
 }
 
-enum class SubscriptionTier(val displayName: String, val priceLabel: String) {
-    FREE("SafeSpend Free", "0đ trọn đời"),
-    PLUS("SafeSpend Plus", "15.000đ / tháng"),
-    PRO("SafeSpend Pro", "99.000đ trọn đời");
-
-    val hasPlusFeatures: Boolean
-        get() = this == PLUS || this == PRO
-
-    val hasProFeatures: Boolean
-        get() = this == PRO
-}
-
 data class BankAppConfig(
     val packageName: String,
     val displayName: String,
@@ -64,8 +52,6 @@ data class MonthBudgetState(
     val currentDayOfMonth: Int = 1,
     val totalDaysInMonth: Int = 31,
     val safeStreakDays: Int = 0,
-    val plusTrialDaysRemaining: Int = 0,
-    val lastRewardMessage: String? = null,
     val lastRecalibrationDeltaVnd: Long = 0L,
     val lastRecalibrationPerDayVnd: Long = 0L,
     val needsAllowanceSetupPrompt: Boolean = false,
@@ -73,22 +59,10 @@ data class MonthBudgetState(
     val cooldownUntilMillis: Long = 0L,
     val onboardingCompleted: Boolean = false,
     val monitorEnabled: Boolean = true,
-    val postTransactionNotifEnabled: Boolean = true,
-    val subscriptionTier: SubscriptionTier = SubscriptionTier.FREE
+    val postTransactionNotifEnabled: Boolean = true
 ) {
     val totalFixedVnd: Long
         get() = fixedCostsVnd
-
-    val isPlusTrialActive: Boolean
-        get() = subscriptionTier == SubscriptionTier.FREE && plusTrialDaysRemaining > 0
-
-    val effectiveTier: SubscriptionTier
-        get() = if (isPlusTrialActive) SubscriptionTier.PLUS else subscriptionTier
-
-    companion object {
-        const val STREAK_REWARD_DAYS = 30
-        const val PLUS_TRIAL_DAYS = 7
-    }
 }
 
 data class BudgetSnapshot(

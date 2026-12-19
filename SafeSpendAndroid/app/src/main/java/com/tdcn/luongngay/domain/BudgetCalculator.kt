@@ -4,7 +4,6 @@ import com.tdcn.luongngay.model.BatteryLevel
 import com.tdcn.luongngay.model.BudgetSnapshot
 import com.tdcn.luongngay.model.MonthBudgetState
 import com.tdcn.luongngay.model.SavingsGoal
-import com.tdcn.luongngay.model.SubscriptionTier
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionType
 import java.text.NumberFormat
@@ -35,17 +34,12 @@ object BudgetCalculator {
         val budgetAfterFixed = max(0L, cycleBudget - state.fixedCostsVnd)
         val suggestedTenPercent = (max(0L, cycleBudget) * 10L) / 100L
 
-        val activeTier = state.effectiveTier
-        val appliedTenPercent = if (state.enableTenPercentSavings && activeTier.hasPlusFeatures) {
+        val appliedTenPercent = if (state.enableTenPercentSavings) {
             suggestedTenPercent
         } else {
             0L
         }
-        val goalsReserve = if (activeTier.hasProFeatures) {
-            savingsGoals.sumOf { it.targetVnd.coerceAtLeast(0L) }
-        } else {
-            0L
-        }
+        val goalsReserve = savingsGoals.sumOf { it.targetVnd.coerceAtLeast(0L) }
         val totalSavingsReserved = appliedTenPercent + goalsReserve
 
         val disposableMonthPool = max(0L, budgetAfterFixed - totalSavingsReserved)
@@ -162,7 +156,7 @@ object BudgetCalculator {
     }
 
     /**
-     * Tu dong can bang ngan sach luc 00:00 ngay moi, tinh Streak va thuong Plus 7 ngay khi Free dat 30 ngay.
+     * Tu dong can bang ngan sach luc 00:00 ngay moi va cap nhat chuoi ngay an toan (Streak).
      * Khi cham ngay Refill: cong tien du sang thang sau (carryOverVnd), neu dang no thi luu pendingDebtVnd de hoi nguoi dung.
      */
     fun rolloverToNewDay(
@@ -178,21 +172,6 @@ object BudgetCalculator {
         val delta = max(0L, state.todayPersonalSpentVnd - beforeSnapshot.todayDailyAllowanceVnd)
         val newStreak = if (delta == 0L) state.safeStreakDays + 1 else 0
 
-        var trial = state.plusTrialDaysRemaining
-        var streak = newStreak
-        var rewardMsg: String? = null
-
-        if (trial > 0) {
-            trial -= 1
-            if (trial == 0) {
-                streak = 0
-                rewardMsg = "Đã hết 7 ngày SafeSpend Plus miễn phí. Streak bắt đầu đếm lại từ 0 — giữ an toàn 30 ngày để nhận tiếp!"
-            }
-        } else if (state.subscriptionTier == SubscriptionTier.FREE && streak >= MonthBudgetState.STREAK_REWARD_DAYS) {
-            trial = MonthBudgetState.PLUS_TRIAL_DAYS
-            rewardMsg = "Chúc mừng! Streak an toàn 30 ngày — bạn được mở SafeSpend Plus miễn phí 7 ngày."
-        }
-
         if (normalizedNewDay == refillDay) {
             val leftover = beforeSnapshot.netSpendableRemainingVnd
             val carry = if (leftover > 0L) leftover else 0L
@@ -204,9 +183,7 @@ object BudgetCalculator {
                 carryOverVnd = carry,
                 pendingDebtVnd = debt,
                 currentDayOfMonth = normalizedNewDay,
-                safeStreakDays = streak,
-                plusTrialDaysRemaining = trial,
-                lastRewardMessage = rewardMsg,
+                safeStreakDays = newStreak,
                 lastRecalibrationDeltaVnd = 0L,
                 lastRecalibrationPerDayVnd = 0L,
                 needsRefillConfirmPrompt = true
@@ -225,9 +202,7 @@ object BudgetCalculator {
             priorDaysPersonalSpentVnd = state.priorDaysPersonalSpentVnd + state.todayPersonalSpentVnd,
             todayPersonalSpentVnd = 0L,
             currentDayOfMonth = normalizedNewDay,
-            safeStreakDays = streak,
-            plusTrialDaysRemaining = trial,
-            lastRewardMessage = rewardMsg,
+            safeStreakDays = newStreak,
             lastRecalibrationDeltaVnd = delta,
             lastRecalibrationPerDayVnd = perDayAdjustment
         )

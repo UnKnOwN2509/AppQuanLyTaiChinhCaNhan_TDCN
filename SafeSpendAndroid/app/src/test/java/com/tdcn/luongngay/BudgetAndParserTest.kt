@@ -6,12 +6,10 @@ import com.tdcn.luongngay.domain.ParseResult
 import com.tdcn.luongngay.model.BatteryLevel
 import com.tdcn.luongngay.model.MonthBudgetState
 import com.tdcn.luongngay.model.SavingsGoal
-import com.tdcn.luongngay.model.SubscriptionTier
 import com.tdcn.luongngay.model.TransactionRecord
 import com.tdcn.luongngay.model.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,15 +160,32 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testSubscriptionTierPermissions_FreePlusPro() {
-        assertFalse(SubscriptionTier.FREE.hasPlusFeatures)
-        assertFalse(SubscriptionTier.FREE.hasProFeatures)
+    fun testTrailingBalanceStripped_AndTwentySamplesUnder500ms() {
+        val vcbRes = NotificationParser.parse(
+            "com.VCB",
+            "Vietcombank",
+            "GD: -42.000 VND tai Circle K. So du: 12.500.000 VND"
+        )
+        assertTrue(vcbRes is ParseResult.ValidTransaction)
+        assertEquals(42_000L, (vcbRes as ParseResult.ValidTransaction).record.amountVnd)
+        assertEquals(TransactionType.EXPENSE, vcbRes.record.type)
 
-        assertTrue(SubscriptionTier.PLUS.hasPlusFeatures)
-        assertFalse(SubscriptionTier.PLUS.hasProFeatures)
+        val mbRes = NotificationParser.parse(
+            "com.mbmobile",
+            "MB Bank",
+            "Thanh toan -65.000đ. SD: 8.900.000đ"
+        )
+        assertTrue(mbRes is ParseResult.ValidTransaction)
+        assertEquals(65_000L, (mbRes as ParseResult.ValidTransaction).record.amountVnd)
+        assertEquals(TransactionType.EXPENSE, mbRes.record.type)
 
-        assertTrue(SubscriptionTier.PRO.hasPlusFeatures)
-        assertTrue(SubscriptionTier.PRO.hasProFeatures)
+        val samples = NotificationParser.buildTwentyTestNotifications()
+        val startNs = System.nanoTime()
+        for (sample in samples) {
+            NotificationParser.parse(sample.packageName, sample.title, sample.text)
+        }
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+        assertTrue("Expected parsing 20 samples under 500ms, got ${elapsedMs}ms", elapsedMs < 500L)
     }
 
     @Test
@@ -209,45 +224,44 @@ class BudgetAndParserTest {
     @Test
     fun testTenPercentSavingsAndGoals_DeductedFromPoolAndBurnRate() {
         val goals = listOf(SavingsGoal(id = "g1", name = "Ve xe ve que", targetVnd = 400_000L))
-        val freeState = MonthBudgetState(
+        val disabledState = MonthBudgetState(
             monthlyAllowanceVnd = 5_000_000L,
             fixedCostsVnd = 1_500_000L,
-            enableTenPercentSavings = true,
-            subscriptionTier = SubscriptionTier.FREE
+            enableTenPercentSavings = false
         )
-        val freeSnap = BudgetCalculator.computeSnapshot(freeState, goals)
-        assertEquals(500_000L, freeSnap.suggestedTenPercentVnd)
-        assertEquals(0L, freeSnap.appliedTenPercentSavingsVnd)
-        assertEquals(0L, freeSnap.savingsGoalsTotalVnd)
-        assertEquals(3_500_000L, freeSnap.disposableMonthPoolVnd)
+        val disabledSnap = BudgetCalculator.computeSnapshot(disabledState, emptyList())
+        assertEquals(500_000L, disabledSnap.suggestedTenPercentVnd)
+        assertEquals(0L, disabledSnap.appliedTenPercentSavingsVnd)
+        assertEquals(0L, disabledSnap.savingsGoalsTotalVnd)
+        assertEquals(3_500_000L, disabledSnap.disposableMonthPoolVnd)
 
-        val plusSnap = BudgetCalculator.computeSnapshot(
-            freeState.copy(subscriptionTier = SubscriptionTier.PLUS),
+        val tenPctOnlySnap = BudgetCalculator.computeSnapshot(
+            disabledState.copy(enableTenPercentSavings = true),
+            emptyList()
+        )
+        assertEquals(500_000L, tenPctOnlySnap.appliedTenPercentSavingsVnd)
+        assertEquals(0L, tenPctOnlySnap.savingsGoalsTotalVnd)
+        assertEquals(3_000_000L, tenPctOnlySnap.disposableMonthPoolVnd)
+
+        val withGoalsSnap = BudgetCalculator.computeSnapshot(
+            disabledState.copy(enableTenPercentSavings = true),
             goals
         )
-        assertEquals(500_000L, plusSnap.appliedTenPercentSavingsVnd)
-        assertEquals(0L, plusSnap.savingsGoalsTotalVnd)
-        assertEquals(3_000_000L, plusSnap.disposableMonthPoolVnd)
-
-        val proSnap = BudgetCalculator.computeSnapshot(
-            freeState.copy(subscriptionTier = SubscriptionTier.PRO),
-            goals
-        )
-        assertEquals(500_000L, proSnap.appliedTenPercentSavingsVnd)
-        assertEquals(400_000L, proSnap.savingsGoalsTotalVnd)
-        assertEquals(900_000L, proSnap.totalSavingsReservedVnd)
-        assertEquals(2_600_000L, proSnap.disposableMonthPoolVnd)
+        assertEquals(500_000L, withGoalsSnap.appliedTenPercentSavingsVnd)
+        assertEquals(400_000L, withGoalsSnap.savingsGoalsTotalVnd)
+        assertEquals(900_000L, withGoalsSnap.totalSavingsReservedVnd)
+        assertEquals(2_600_000L, withGoalsSnap.disposableMonthPoolVnd)
 
         // Spend 2.800.000 -> leaves 700.000 after fixed, short of 900.000 reserved by 200.000
-        val overspentProSnap = BudgetCalculator.computeSnapshot(
-            freeState.copy(
-                subscriptionTier = SubscriptionTier.PRO,
+        val overspentSnap = BudgetCalculator.computeSnapshot(
+            disabledState.copy(
+                enableTenPercentSavings = true,
                 priorDaysPersonalSpentVnd = 2_800_000L
             ),
             goals
         )
-        assertEquals(200_000L, overspentProSnap.savingsShortfallVnd)
-        assertTrue(overspentProSnap.savingsAtRisk)
+        assertEquals(200_000L, overspentSnap.savingsShortfallVnd)
+        assertTrue(overspentSnap.savingsAtRisk)
     }
 
     @Test
@@ -380,45 +394,42 @@ class BudgetAndParserTest {
     }
 
     @Test
-    fun testStreak30_AutoActivatesPlusTrial7DaysThenResets() {
-        val freeDay29 = MonthBudgetState(
+    fun testPostIncomeNotification_AndDepletedPoolSafety() {
+        val safeState = MonthBudgetState(
             monthlyAllowanceVnd = 4_500_000L,
-            fixedCostsVnd = 2_000_000L,
-            safeStreakDays = 29,
-            todayPersonalSpentVnd = 10_000L,
+            fixedCostsVnd = 1_800_000L,
+            todayPersonalSpentVnd = 20_000L,
             budgetRefillDay = 1,
-            currentDayOfMonth = 2,
-            cycleLengthDays = 31,
-            subscriptionTier = SubscriptionTier.FREE
+            currentDayOfMonth = 1,
+            cycleLengthDays = 30
         )
-        val triggered = BudgetCalculator.rolloverToNewDay(freeDay29, newDayOfMonth = 3)
-        assertEquals(30, triggered.safeStreakDays)
-        assertEquals(7, triggered.plusTrialDaysRemaining)
-        assertTrue(triggered.isPlusTrialActive)
-        assertEquals(SubscriptionTier.PLUS, triggered.effectiveTier)
-        assertTrue(triggered.effectiveTier.hasPlusFeatures)
-        assertFalse(triggered.effectiveTier.hasProFeatures)
-        assertEquals(SubscriptionTier.FREE, triggered.subscriptionTier)
-        assertNotNull(triggered.lastRewardMessage)
+        val safeSnap = BudgetCalculator.computeSnapshot(safeState)
+        val incomeRecord = TransactionRecord(
+            id = "inc-post-1",
+            bankName = "Vietcombank",
+            packageName = "com.VCB",
+            type = TransactionType.INCOME,
+            amountVnd = 500_000L,
+            note = "Luong lam them"
+        )
+        val postIncomeMsg = BudgetCalculator.buildPostTransactionMessage(incomeRecord, safeSnap)
+        assertTrue(postIncomeMsg.contains("Đã cộng +500.000đ"))
+        assertTrue(postIncomeMsg.contains("Pin ngày còn"))
 
-        var current = triggered
-        for (i in 1..7) {
-            current = BudgetCalculator.rolloverToNewDay(
-                current.copy(todayPersonalSpentVnd = 10_000L),
-                newDayOfMonth = 3 + i
-            )
-        }
-        assertEquals(0, current.plusTrialDaysRemaining)
-        assertFalse(current.isPlusTrialActive)
-        assertEquals(0, current.safeStreakDays)
-        assertEquals(SubscriptionTier.FREE, current.effectiveTier)
-        assertNotNull(current.lastRewardMessage)
+        val depletedState = MonthBudgetState(
+            monthlyAllowanceVnd = 2_000_000L,
+            fixedCostsVnd = 2_500_000L,
+            budgetRefillDay = 1,
+            currentDayOfMonth = 5,
+            cycleLengthDays = 30
+        )
+        val depletedSnap = BudgetCalculator.computeSnapshot(depletedState)
+        assertEquals(0L, depletedSnap.disposableMonthPoolVnd)
+        assertEquals(0L, depletedSnap.todayDailyAllowanceVnd)
+        assertEquals(0, depletedSnap.batteryPercent)
 
-        // PLUS user reaching streak 30 should NOT trigger free trial
-        val plusDay29 = freeDay29.copy(subscriptionTier = SubscriptionTier.PLUS)
-        val plusRolled = BudgetCalculator.rolloverToNewDay(plusDay29, newDayOfMonth = 3)
-        assertEquals(0, plusRolled.plusTrialDaysRemaining)
-        assertFalse(plusRolled.isPlusTrialActive)
-        assertEquals(SubscriptionTier.PLUS, plusRolled.effectiveTier)
+        val rolled = BudgetCalculator.rolloverToNewDay(depletedState, newDayOfMonth = 6)
+        val nextSnap = BudgetCalculator.computeSnapshot(rolled)
+        assertTrue(nextSnap.todayDailyAllowanceVnd >= 0L)
     }
 }

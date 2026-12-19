@@ -86,7 +86,6 @@ fun OnboardingScreen(
     val parsedFixedCosts = fixedCostsText.toLongOrNull() ?: 0L
     val parsedRefillDay = (refillDayText.toIntOrNull() ?: b.budgetRefillDay).coerceIn(1, 31)
     val parsedPriorSpent = priorSpentText.toLongOrNull() ?: 0L
-    val hasPlus = b.effectiveTier.hasPlusFeatures
 
     val previewState = b.copy(
         monthlyAllowanceVnd = parsedAllowance,
@@ -330,22 +329,16 @@ fun OnboardingScreen(
                                     color = PrimaryBlue
                                 )
                                 Text(
-                                    text = if (hasPlus) {
-                                        "Bật để tự động trừ 10% khỏi quỹ chi tiêu tháng & Burn-rate."
-                                    } else {
-                                        "Tự động trích 10% mở khóa ở gói SafeSpend Plus (hoặc mở Plus miễn phí 7 ngày khi đạt Streak 30 ngày)."
-                                    },
+                                    text = "Bật để tự động trừ 10% khỏi quỹ chi tiêu tháng & Burn-rate.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextMuted
                                 )
                             }
-                            if (hasPlus) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Switch(
-                                    checked = enableTenPercent,
-                                    onCheckedChange = { enableTenPercent = it }
-                                )
-                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = enableTenPercent,
+                                onCheckedChange = { enableTenPercent = it }
+                            )
                         }
                     }
 

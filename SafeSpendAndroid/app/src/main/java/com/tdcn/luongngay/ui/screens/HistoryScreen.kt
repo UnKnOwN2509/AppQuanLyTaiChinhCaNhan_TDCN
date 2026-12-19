@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -64,13 +62,10 @@ import java.util.Locale
 fun HistoryScreen(
     uiState: AppUiState,
     onAddManualTransaction: (TransactionType, Long, String) -> Unit,
-    onExportCsv: () -> Unit,
-    onNavigateToUpgrade: () -> Unit
+    onExportCsv: () -> Unit
 ) {
     var selectedFilter by remember { mutableIntStateOf(0) } // 0: Tat ca, 1: Chi, 2: Thu
     var showAddDialog by remember { mutableStateOf(false) }
-
-    val isPro = uiState.budgetState.effectiveTier.hasProFeatures
 
     val totalIncome = uiState.transactions
         .filter { it.type == TransactionType.INCOME }
@@ -132,32 +127,27 @@ fun HistoryScreen(
                             Text("Ghi thu / chi", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = { if (isPro) onExportCsv() else onNavigateToUpgrade() },
+                            onClick = onExportCsv,
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (isPro) Color.White else Color(0xFFF1F5F9),
-                                contentColor = if (isPro) PrimaryBlue else TextMuted
+                                containerColor = Color.White,
+                                contentColor = PrimaryBlue
                             ),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isPro) Color(0xFFCBD5E1) else Color(0xFFE2E8F0)
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .alpha(if (isPro) 1f else 0.55f)
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = if (isPro) Icons.Default.Download else Icons.Default.Lock,
+                                imageVector = Icons.Default.Download,
                                 contentDescription = null,
-                                tint = if (isPro) PrimaryBlue else TextMuted,
+                                tint = PrimaryBlue,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isPro) "Xuất CSV" else "Xuất CSV (Pro)",
+                                text = "Xuất CSV",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isPro) PrimaryBlue else TextMuted,
+                                color = PrimaryBlue,
                                 maxLines = 1
                             )
                         }

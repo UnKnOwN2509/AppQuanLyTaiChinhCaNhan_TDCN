@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -44,10 +43,10 @@ import com.tdcn.luongngay.ui.screens.HistoryScreen
 import com.tdcn.luongngay.ui.screens.HomeDashboardScreen
 import com.tdcn.luongngay.ui.screens.OnboardingScreen
 import com.tdcn.luongngay.ui.screens.SettingsScreen
-import com.tdcn.luongngay.ui.screens.UpgradeScreen
 import com.tdcn.luongngay.ui.theme.LuongNgayTheme
 import com.tdcn.luongngay.ui.theme.TextDark
 import com.tdcn.luongngay.util.PermissionHelper
+import com.tdcn.luongngay.widget.FinancialBatteryWidgetProvider
 
 class MainActivity : ComponentActivity() {
 
@@ -132,7 +131,6 @@ class MainActivity : ComponentActivity() {
                                         text = when (selectedTab) {
                                             0 -> "SafeSpend • Pin Tài Chính"
                                             1 -> "Lịch Sử Thu Chi"
-                                            2 -> "SafeSpend Plus & Pro"
                                             else -> "Cài Đặt"
                                         },
                                         fontWeight = FontWeight.Bold,
@@ -159,12 +157,6 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = selectedTab == 2,
                                     onClick = { selectedTab = 2 },
-                                    icon = { Icon(Icons.Default.WorkspacePremium, contentDescription = null) },
-                                    label = { Text("Nâng cấp") }
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == 3,
-                                    onClick = { selectedTab = 3 },
                                     icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                     label = { Text("Cài đặt") }
                                 )
@@ -180,8 +172,7 @@ class MainActivity : ComponentActivity() {
                                     onResolvePendingDebt = repo::resolvePendingDebt,
                                     onDismissRefillPrompt = repo::dismissRefillConfirmPrompt,
                                     onAddSavingsGoal = repo::addSavingsGoal,
-                                    onDeleteSavingsGoal = repo::deleteSavingsGoal,
-                                    onNavigateToUpgrade = { selectedTab = 2 }
+                                    onDeleteSavingsGoal = repo::deleteSavingsGoal
                                 )
 
                                 1 -> HistoryScreen(
@@ -205,13 +196,7 @@ class MainActivity : ComponentActivity() {
                                             putExtra(Intent.EXTRA_TEXT, csvText)
                                         }
                                         context.startActivity(Intent.createChooser(sendIntent, "Xuất báo cáo SafeSpend"))
-                                    },
-                                    onNavigateToUpgrade = { selectedTab = 2 }
-                                )
-
-                                2 -> UpgradeScreen(
-                                    uiState = uiState,
-                                    onSelectTier = repo::setSubscriptionTier
+                                    }
                                 )
 
                                 else -> SettingsScreen(
@@ -241,11 +226,17 @@ class MainActivity : ComponentActivity() {
                                     onRequestOverlayPermission = { PermissionHelper.openOverlayPermissionSettings(context) },
                                     onRequestBatteryOptimization = { PermissionHelper.openBatteryOptimizationSettings(context) },
                                     onPreviewHeadsUp = {
+                                        val t0 = System.nanoTime()
                                         CognitivePauseNotifier.showCognitivePause(
                                             context,
                                             "MB Bank",
                                             uiState.snapshot
                                         )
+                                        val pauseMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
+                                        val t1 = System.nanoTime()
+                                        FinancialBatteryWidgetProvider.refreshAll(context)
+                                        val widgetMs = ((System.nanoTime() - t1) / 1_000_000L).coerceAtLeast(1L)
+                                        pauseMs to widgetMs
                                     },
                                     onOpenPermissionsSetup = { forceShowOnboarding = true },
                                     onResetAllData = {
